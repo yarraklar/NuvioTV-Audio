@@ -183,6 +183,7 @@ class PlayerRuntimeController(
     internal val mediaSourceFactory = PlayerMediaSourceFactory(context.applicationContext)
     internal var currentExternalAudioTracks: List<ExternalAudioTrack> = navigationArgs.externalAudioTracks
     internal val failedExternalAudioTrackIds = mutableSetOf<String>()
+    internal val externalAudioLoadErrorGuard = ExternalAudioLoadErrorGenerationGuard()
 
     internal var currentVideoHash: String? = navigationArgs.videoHash
     internal var currentVideoSize: Long? = navigationArgs.videoSize

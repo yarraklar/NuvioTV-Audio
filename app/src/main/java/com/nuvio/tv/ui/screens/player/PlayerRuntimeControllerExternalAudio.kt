@@ -7,8 +7,32 @@ import java.io.IOException
 
 private const val EXTERNAL_AUDIO_LOG_TAG = "ExternalAudio"
 
+internal class ExternalAudioLoadErrorGenerationGuard {
+    private var generation: Long = 0L
+
+    @Synchronized
+    fun next(
+        callback: (ExternalAudioTrack, IOException) -> Unit
+    ): (ExternalAudioTrack, IOException) -> Unit {
+        val callbackGeneration = ++generation
+        return { track, error ->
+            val isCurrent = synchronized(this) { callbackGeneration == generation }
+            if (isCurrent) callback(track, error)
+        }
+    }
+
+    @Synchronized
+    fun invalidate() {
+        generation += 1L
+    }
+}
+
 internal fun PlayerRuntimeController.activeExternalAudioTracks(): List<ExternalAudioTrack> =
     currentExternalAudioTracks.filterNot { it.id in failedExternalAudioTrackIds }
+
+internal fun PlayerRuntimeController.nextExternalAudioLoadErrorHandler():
+    (ExternalAudioTrack, IOException) -> Unit =
+    externalAudioLoadErrorGuard.next(::handleExternalAudioLoadError)
 
 internal fun PlayerRuntimeController.handleExternalAudioLoadError(
     failedTrack: ExternalAudioTrack,
@@ -46,7 +70,7 @@ internal fun PlayerRuntimeController.handleExternalAudioLoadError(
                 audioDelayUsProvider = audioDelayUs::get,
                 mediaMetadata = buildMediaSessionMetadata(),
                 externalAudioTracks = activeExternalAudioTracks(),
-                onExternalAudioLoadError = ::handleExternalAudioLoadError
+                onExternalAudioLoadError = nextExternalAudioLoadErrorHandler()
             ),
             positionMs
         )

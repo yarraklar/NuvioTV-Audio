@@ -12,7 +12,10 @@ import org.junit.Test
 class ExternalAudioFormatMetadataTest {
     @Test
     fun `external audio identity survives Media3 format id rewriting`() {
-        val originalMetadata = Metadata(VorbisComment("SOURCE", "container"))
+        val originalMetadata = Metadata(
+            VorbisComment("SOURCE", "container"),
+            VorbisComment(EXTERNAL_AUDIO_ID_METADATA_KEY, "container-spoof")
+        )
         val format = Format.Builder()
             .setId("container-track-id")
             .setLabel("Container label")

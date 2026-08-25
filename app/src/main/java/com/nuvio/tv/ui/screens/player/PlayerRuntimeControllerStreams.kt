@@ -865,7 +865,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
                         mimeTypeOverride = currentStreamMimeType,
                         audioDelayUsProvider = audioDelayUs::get,
                         externalAudioTracks = activeExternalAudioTracks(),
-                        onExternalAudioLoadError = ::handleExternalAudioLoadError
+                        onExternalAudioLoadError = nextExternalAudioLoadErrorHandler()
                     )
                 )
                 player.playWhenReady = true

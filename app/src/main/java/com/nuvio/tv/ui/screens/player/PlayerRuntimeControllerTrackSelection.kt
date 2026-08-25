@@ -605,7 +605,7 @@ internal fun PlayerRuntimeController.attachAddonSubtitleViaMediaReload(subtitle:
             mimeTypeOverride = currentStreamMimeType,
             audioDelayUsProvider = audioDelayUs::get,
             externalAudioTracks = activeExternalAudioTracks(),
-            onExternalAudioLoadError = ::handleExternalAudioLoadError
+            onExternalAudioLoadError = nextExternalAudioLoadErrorHandler()
         ),
         currentPosition
     )

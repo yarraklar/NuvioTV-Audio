@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MediaSourceEventListener
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -234,7 +235,9 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             delegate = DefaultExtractorsFactory(),
             track = track
         )
-        val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+        // External audio is a progressive file contract (for example M4A/AAC), not HLS/DASH.
+        // Using ProgressiveMediaSource guarantees that the tagging ExtractorsFactory is applied.
+        val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
             .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
             .createMediaSource(
                 MediaItem.Builder()
@@ -244,7 +247,9 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             )
 
         if (onLoadError != null) {
-            val reported = AtomicBoolean(false)
+            val reporter = ExternalAudioLoadErrorReporter { error ->
+                onLoadError(track, error)
+            }
             mediaSource.addEventListener(
                 Handler(Looper.getMainLooper()),
                 object : MediaSourceEventListener {
@@ -256,9 +261,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                         error: IOException,
                         wasCanceled: Boolean
                     ) {
-                        if (!wasCanceled && reported.compareAndSet(false, true)) {
-                            onLoadError(track, error)
-                        }
+                        reporter.onLoadError(error, wasCanceled)
                     }
                 }
             )

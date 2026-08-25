@@ -12,6 +12,8 @@ import androidx.media3.extractor.ForwardingExtractorOutput
 import androidx.media3.extractor.ForwardingTrackOutput
 import androidx.media3.extractor.TrackOutput
 import com.nuvio.tv.domain.model.ExternalAudioTrack
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun composeExternalAudioSources(
     videoSource: MediaSource,
@@ -60,6 +62,22 @@ internal class ExternalAudioExtractorOutput(
             override fun format(format: androidx.media3.common.Format) {
                 super.format(format.withExternalAudioTrackMetadata(track))
             }
+        }
+    }
+}
+
+internal class ExternalAudioLoadErrorReporter(
+    private val onFirstError: (IOException) -> Unit
+) {
+    private val reported = AtomicBoolean(false)
+
+    fun onLoadError(error: IOException, wasCanceled: Boolean) {
+        // Media3 1.8.0 reports wasCanceled=true when its LoadErrorAction will not retry.
+        // It is therefore not a user-cancellation signal and must not suppress fallback.
+        @Suppress("UNUSED_VARIABLE")
+        val media3WillNotRetry = wasCanceled
+        if (reported.compareAndSet(false, true)) {
+            onFirstError(error)
         }
     }
 }

@@ -22,7 +22,7 @@ internal fun Format.withExternalAudioTrackMetadata(track: ExternalAudioTrack): F
 
 internal fun Format.externalAudioTrackId(): String? {
     val formatMetadata = metadata ?: return null
-    for (index in 0 until formatMetadata.length()) {
+    for (index in formatMetadata.length() - 1 downTo 0) {
         val entry = formatMetadata[index]
         if (entry is VorbisComment && entry.key == EXTERNAL_AUDIO_ID_METADATA_KEY) {
             return entry.value

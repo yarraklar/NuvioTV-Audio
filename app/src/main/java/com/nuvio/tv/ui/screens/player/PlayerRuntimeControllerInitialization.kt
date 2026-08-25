@@ -994,7 +994,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     audioDelayUsProvider = audioDelayUs::get,
                     mediaMetadata = buildMediaSessionMetadata(),
                     externalAudioTracks = activeExternalAudioTracks(),
-                    onExternalAudioLoadError = ::handleExternalAudioLoadError
+                    onExternalAudioLoadError = nextExternalAudioLoadErrorHandler()
                 )
 
                 if (initialResumePosition > 0L) {
