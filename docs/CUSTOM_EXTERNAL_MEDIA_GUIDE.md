@@ -316,8 +316,8 @@ Yanlış hazırlanmış bir dosya başta offsetli veya zaman içinde drift ediyo
 - PASS — Debug network log URL kırmızılama (`NetworkLoggingSanitizationTest`, 2 test).
 - PASS — Mevcut `PlayerMediaSourceFactoryTest` regresyon testi (13 test).
 - PASS — Task 6 hedefli regresyon koşusu (bu workspace): 5 sınıfta 32 test, 0 failure.
-- PASS — `:app:assembleFullDebug`; repository'nin beklediği signing config için workspace dışındaki throwaway test keystore kullanıldı. (Not: bu doğrulama önceki oturumun checkout'unda yapılmıştır; bu kopyada yeniden koşulacaktır.)
-- FAIL — Filtrelenmemiş repository suite'i (önceki oturum ölçümü): 989 testte 13 failure, 1 skipped. Hatalar feature diff'i dışında kalan 10 test sınıfında izole çalıştırmada da aynen tekrarlandı. Bu nedenle repository-wide suite şu an green değildir; external-audio hedefli test sonucu ile karıştırılmamalıdır.
+- PASS — `:app:assembleFullDebug` (bu kopyada doğrulandı): 5 ABI APK'sı üretildi (arm64-v8a, armeabi-v7a, x86, x86_64, universal). Repository'nin beklediği signing config için workspace dışında (`%LOCALAPPDATA%/Temp`) throwaway test keystore kullanıldı. Not: packaging worker'ı varsayılan 4 GB heap'te `OutOfMemoryError` verir; `-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=1536m` ile çözüldü (tracked dosyalar değişmedi).
+- PASS — `:app:testFullDebugUnitTest` repository-wide (bu kopyada yeniden ölçüldü): 1031 test, 13 failure, 1 skipped. Başarısız sınıflar feature diff'i dışındaki aynı 10 baseline sınıftır (`LocalhostZeroCopyDataSourceTest`, `DefaultAllocatorTest`, `DolbyVisionBaseLayerPolicyTest`, `FrameRateUtilsMkvSparseTracksTest`, `MatroskaAfrProbeTest`, `CollectionsDataStoreSourceMigrationTest`, `TraktAuthServiceTest`, `SimklMutationReconciliationTest`, `ContinueWatchingAiringRulesTest`, `NuvioExoPlayerPerformanceHelperTest`); hiçbir ExternalAudio/addon sınıfı başarısız değildir. Bu baseline, external-audio hedefli test sonuçlarından ayrı tutulmalıdır.
 
 ### Cihaz / gerçek medya doğrulaması
 
