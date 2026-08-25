@@ -7,11 +7,11 @@ Status: Approved with Media3 retry-exhaustion correction
 ## Goals
 
 - Keep the existing Media3 `MergingMediaSource` external-audio proof of concept.
-- Start video playback without waiting for audio or subtitle addons.
+- Start video playback without waiting for audio addons while leaving the existing non-blocking subtitle behavior untouched.
 - Discover the Nuvio-specific `audio` addon resource and query matching addons in parallel.
 - Add valid external-audio tracks to a running ExoPlayer session without automatically selecting them.
 - Preserve playback position, play/pause intent, audio selection, and subtitle state across the required source recomposition.
-- Keep the existing subtitle pipeline unchanged while preventing stale subtitle results from mutating a newer content session.
+- Do not modify subtitle fetch, request lifecycle, late-arrival, sidecar, legacy reload, selection, callback, generation, or job-ownership code.
 - Treat transient external-audio load errors as retryable and remove a track only when Media3 reaches an effectively terminal decision.
 - Keep IDs independent from Media3 internal `Format.id` and `TrackGroup.id` prefix formats.
 
@@ -21,7 +21,7 @@ Status: Approved with Media3 retry-exhaustion correction
 - No sync, PAL, drift correction, FFmpeg, or audio server implementation.
 - No Trakt, resume, HDR, Dolby Vision, embedded subtitle, or standard Stremio protocol redesign.
 - No debrid URL, signed URL, or authorization data sent to audio addons.
-- No rewrite of the existing addon subtitle pipeline.
+- No changes of any kind to the existing addon subtitle pipeline or its request lifecycle.
 
 ## Selected Architecture
 
@@ -86,18 +86,18 @@ Separately encoding components prevents separator ambiguity. URL values, query t
 
 The resulting effective ID is stored in `ExternalAudioTrack.id` and continues through the existing stable metadata field used by selection and restoration. Matching must not depend on Media3 internal `Format.id` or `TrackGroup.id` child prefixes such as `0:` or `1:`.
 
-## Late-Arrival State and Guards
+## Audio Late-Arrival State and Guards
 
-Audio and subtitle requests are bound to a content identity containing:
+Audio requests are bound to a content identity containing:
 
 - a monotonically increasing generation,
 - canonical content type,
 - current canonical `videoId`, and
 - the active player lifecycle.
 
-Starting a different episode/stream or releasing the player cancels the active jobs and invalidates the generation. Every progressive emission and final result rechecks the generation and content identity before touching controller state. A stale response is ignored even if cancellation races with network completion.
+Starting a different episode/stream or releasing the player cancels the active audio-addon job and invalidates the audio generation. Every progressive audio emission and final audio result rechecks the generation and content identity before touching controller state. A stale audio response is ignored even if cancellation races with network completion.
 
-Subtitle fetching and rendering behavior remain otherwise unchanged. Only lifecycle ownership/guarding is added around existing callbacks; the repository, sidecar subtitle path, subtitle selection rules, OFF/ON behavior, and legacy subtitle reload behavior are not redesigned.
+Subtitle fetching and rendering are out of scope for implementation changes. No subtitle generation/content guard, job ownership, callback wrapper, repository change, or new subtitle test infrastructure will be added. The external-audio recomposition boundary must preserve the subtitle state/configuration it receives without changing how the subtitle system produces or manages that state.
 
 ## Runtime External-Audio Recomposition
 
@@ -148,10 +148,11 @@ Tests will be written before production changes for each behavior:
 - Identity: cross-addon collision safety and deterministic same-addon deduplication.
 - Manifest discovery: `audio` selection without stream/subtitle regression.
 - Repository concurrency/failure isolation: one failure preserves other results; all failures return empty.
-- Late arrival: no pre-first-frame rebuild, new track appears after the playback gate, no automatic selection, state preservation.
-- Guards: stale content, stale generation, duplicate callback, and release are ignored.
+- Audio late arrival: no pre-first-frame rebuild, new track appears after the playback gate, no automatic selection, and the existing subtitle state/configuration survives recomposition.
+- Audio guards: stale content, stale generation, duplicate callback, and release are ignored.
 - Media3 policy: transient retry retained, retry exhaustion terminal once, `TIME_UNSET` terminal once, deferred retry retained.
 - Existing media-source regressions: video child zero, merge flags false, stable metadata identity, subtitle refresh restoration, and no-external fast path.
+- No subtitle pipeline production code or subtitle request-lifecycle tests are added or modified; existing affected regression tests are only executed for verification.
 
 ## Planned Commit Boundaries
 
