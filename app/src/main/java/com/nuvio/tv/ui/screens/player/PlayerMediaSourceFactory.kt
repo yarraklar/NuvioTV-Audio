@@ -235,10 +235,17 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             delegate = DefaultExtractorsFactory(),
             track = track
         )
+        val reporter = ExternalAudioLoadErrorReporter { error ->
+            onLoadError?.invoke(track, error)
+        }
+        val externalAudioLoadErrorHandlingPolicy = ExternalAudioLoadErrorHandlingPolicy(
+            delegate = loadErrorHandlingPolicy,
+            reporter = reporter
+        )
         // External audio is a progressive file contract (for example M4A/AAC), not HLS/DASH.
         // Using ProgressiveMediaSource guarantees that the tagging ExtractorsFactory is applied.
         val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
-            .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+            .setLoadErrorHandlingPolicy(externalAudioLoadErrorHandlingPolicy)
             .createMediaSource(
                 MediaItem.Builder()
                     .setUri(track.url)
@@ -246,26 +253,21 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                     .build()
             )
 
-        if (onLoadError != null) {
-            val reporter = ExternalAudioLoadErrorReporter { error ->
-                onLoadError(track, error)
-            }
-            mediaSource.addEventListener(
-                Handler(Looper.getMainLooper()),
-                object : MediaSourceEventListener {
-                    override fun onLoadError(
-                        windowIndex: Int,
-                        mediaPeriodId: MediaSource.MediaPeriodId?,
-                        loadEventInfo: LoadEventInfo,
-                        mediaLoadData: MediaLoadData,
-                        error: IOException,
-                        wasCanceled: Boolean
-                    ) {
-                        reporter.onLoadError(error, wasCanceled)
-                    }
+        mediaSource.addEventListener(
+            Handler(Looper.getMainLooper()),
+            object : MediaSourceEventListener {
+                override fun onLoadError(
+                    windowIndex: Int,
+                    mediaPeriodId: MediaSource.MediaPeriodId?,
+                    loadEventInfo: LoadEventInfo,
+                    mediaLoadData: MediaLoadData,
+                    error: IOException,
+                    wasCanceled: Boolean
+                ) {
+                    reporter.onLoadError(loadEventInfo.loadTaskId, error, wasCanceled)
                 }
-            )
-        }
+            }
+        )
         return mediaSource
     }
 

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
@@ -13,6 +14,7 @@ import androidx.media3.extractor.ForwardingTrackOutput
 import androidx.media3.extractor.TrackOutput
 import com.nuvio.tv.domain.model.ExternalAudioTrack
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun composeExternalAudioSources(
@@ -66,18 +68,62 @@ internal class ExternalAudioExtractorOutput(
     }
 }
 
+private enum class ExternalAudioLoadDecision { TRANSIENT, NON_RETRIABLE, RETRIES_EXHAUSTED }
+
 internal class ExternalAudioLoadErrorReporter(
-    private val onFirstError: (IOException) -> Unit
+    private val onTerminalError: (IOException) -> Unit
 ) {
+    private val decisions = ConcurrentHashMap<Long, ExternalAudioLoadDecision>()
     private val reported = AtomicBoolean(false)
 
-    fun onLoadError(error: IOException, wasCanceled: Boolean) {
-        // Media3 1.8.0 reports wasCanceled=true when its LoadErrorAction will not retry.
-        // It is therefore not a user-cancellation signal and must not suppress fallback.
-        @Suppress("UNUSED_VARIABLE")
-        val media3WillNotRetry = wasCanceled
-        if (reported.compareAndSet(false, true)) {
-            onFirstError(error)
+    fun recordPolicyDecision(
+        loadTaskId: Long,
+        retryDelayMs: Long,
+        errorCount: Int,
+        minimumRetryCount: Int
+    ) {
+        decisions[loadTaskId] = when {
+            retryDelayMs == C.TIME_UNSET -> ExternalAudioLoadDecision.NON_RETRIABLE
+            errorCount > minimumRetryCount -> ExternalAudioLoadDecision.RETRIES_EXHAUSTED
+            else -> ExternalAudioLoadDecision.TRANSIENT
         }
     }
+
+    fun onLoadError(loadTaskId: Long, error: IOException, wasCanceled: Boolean) {
+        val decision = decisions.remove(loadTaskId) ?: return
+        val terminal = when (decision) {
+            ExternalAudioLoadDecision.NON_RETRIABLE -> wasCanceled
+            ExternalAudioLoadDecision.RETRIES_EXHAUSTED -> !wasCanceled
+            ExternalAudioLoadDecision.TRANSIENT -> false
+        }
+        if (terminal && reported.compareAndSet(false, true)) onTerminalError(error)
+    }
+}
+
+internal class ExternalAudioLoadErrorHandlingPolicy(
+    private val delegate: LoadErrorHandlingPolicy,
+    private val reporter: ExternalAudioLoadErrorReporter
+) : LoadErrorHandlingPolicy {
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val retryDelayMs = delegate.getRetryDelayMsFor(info)
+        reporter.recordPolicyDecision(
+            loadTaskId = info.loadEventInfo.loadTaskId,
+            retryDelayMs = retryDelayMs,
+            errorCount = info.errorCount,
+            minimumRetryCount = delegate.getMinimumLoadableRetryCount(info.mediaLoadData.dataType)
+        )
+        return retryDelayMs
+    }
+
+    override fun getMinimumLoadableRetryCount(dataType: Int): Int =
+        delegate.getMinimumLoadableRetryCount(dataType)
+
+    override fun getFallbackSelectionFor(
+        fallbackOptions: LoadErrorHandlingPolicy.FallbackOptions,
+        loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo
+    ): LoadErrorHandlingPolicy.FallbackSelection? =
+        delegate.getFallbackSelectionFor(fallbackOptions, loadErrorInfo)
+
+    override fun onLoadTaskConcluded(loadTaskId: Long) =
+        delegate.onLoadTaskConcluded(loadTaskId)
 }
