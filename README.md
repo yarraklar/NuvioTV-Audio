@@ -27,6 +27,10 @@ cd NuvioTV
 
 Nuvio TV is built with Kotlin, Jetpack Compose, TV Material 3, and Media3. Development requires Android Studio, a JDK, and the Android SDK.
 
+## Custom External Media Fork
+
+See [the external media maintenance guide](docs/CUSTOM_EXTERNAL_MEDIA_GUIDE.md) for this fork's Media3 external audio architecture, test status, and upstream update workflow.
+
 ## License
 
 [GNU General Public License v3.0](./LICENSE)
