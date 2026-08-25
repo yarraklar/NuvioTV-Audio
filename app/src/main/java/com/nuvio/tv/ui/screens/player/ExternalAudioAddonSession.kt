@@ -8,10 +8,12 @@ internal data class ExternalAudioContentIdentity(
 )
 
 internal class ExternalAudioAddonSession {
-    internal data class Token(
+    internal sealed interface Token
+
+    private class SessionToken(
         val generation: Long,
         val identity: ExternalAudioContentIdentity
-    )
+    ) : Token
 
     private var generation = 0L
     private var activeIdentity: ExternalAudioContentIdentity? = null
@@ -28,7 +30,7 @@ internal class ExternalAudioAddonSession {
         pending = emptyList()
         lastAccepted = emptyList()
         delivered = emptyList()
-        return Token(generation, identity)
+        return SessionToken(generation, identity)
     }
 
     @Synchronized
@@ -37,9 +39,10 @@ internal class ExternalAudioAddonSession {
         identity: ExternalAudioContentIdentity,
         tracks: List<ExternalAudioTrack>
     ): List<ExternalAudioTrack>? {
+        val sessionToken = token as? SessionToken ?: return null
         if (
-            token.generation != generation ||
-            token.identity != activeIdentity ||
+            sessionToken.generation != generation ||
+            sessionToken.identity != activeIdentity ||
             identity != activeIdentity
         ) {
             return null

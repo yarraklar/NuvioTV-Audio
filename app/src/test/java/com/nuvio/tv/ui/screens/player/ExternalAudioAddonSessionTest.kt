@@ -3,7 +3,9 @@ package com.nuvio.tv.ui.screens.player
 import com.nuvio.tv.domain.model.ExternalAudioTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Modifier
 
 class ExternalAudioAddonSessionTest {
     @Test
@@ -11,10 +13,12 @@ class ExternalAudioAddonSessionTest {
         val session = ExternalAudioAddonSession()
         val identity = ExternalAudioContentIdentity("movie", "tt15239678")
         val token = session.start(identity)
-        val tracks = listOf(track("late"))
+        val firstTracks = listOf(track("first"))
+        val latestTracks = listOf(track("first"), track("latest"))
 
-        assertNull(session.accept(token, identity, tracks))
-        assertEquals(tracks, session.openPlaybackGate(identity))
+        assertNull(session.accept(token, identity, firstTracks))
+        assertNull(session.accept(token, identity, latestTracks))
+        assertEquals(latestTracks, session.openPlaybackGate(identity))
         assertNull(session.openPlaybackGate(identity))
     }
 
@@ -52,6 +56,28 @@ class ExternalAudioAddonSessionTest {
         assertNull(session.accept(oldToken, oldIdentity, listOf(track("stale-generation"))))
         assertNull(session.accept(currentToken, oldIdentity, listOf(track("stale-content"))))
         assertNull(session.openPlaybackGate(oldIdentity))
+    }
+
+    @Test
+    fun `old token is rejected when the same content starts a new generation`() {
+        val session = ExternalAudioAddonSession()
+        val identity = ExternalAudioContentIdentity("movie", "tt15239678")
+        val oldToken = session.start(identity)
+        val currentToken = session.start(identity)
+        session.openPlaybackGate(identity)
+        val currentTracks = listOf(track("current"))
+
+        assertNull(session.accept(oldToken, identity, listOf(track("stale"))))
+        assertEquals(currentTracks, session.accept(currentToken, identity, currentTracks))
+    }
+
+    @Test
+    fun `token exposes no construction state or copy API`() {
+        val tokenClass = ExternalAudioAddonSession.Token::class.java
+
+        assertTrue(tokenClass.declaredConstructors.all { Modifier.isPrivate(it.modifiers) })
+        assertTrue(tokenClass.declaredFields.all { Modifier.isPrivate(it.modifiers) })
+        assertTrue(tokenClass.declaredMethods.all { Modifier.isPrivate(it.modifiers) })
     }
 
     @Test
