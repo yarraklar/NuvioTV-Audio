@@ -40,6 +40,18 @@ class ExternalAudioTrackJsonTest {
     }
 
     @Test
+    fun `language and headers default when constructing a track`() {
+        val track = ExternalAudioTrack(
+            id = "tr-dub",
+            url = "https://audio.example/tr.m4a",
+            label = "Türkçe Dublaj"
+        )
+
+        assertNull(track.language)
+        assertTrue(track.headers.isEmpty())
+    }
+
+    @Test
     fun `invalid required fields are filtered without discarding valid siblings`() {
         val decoded = decodeExternalAudioTracks(
             """[
