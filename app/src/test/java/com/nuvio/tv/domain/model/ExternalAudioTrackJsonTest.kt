@@ -1,6 +1,7 @@
 package com.nuvio.tv.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,5 +26,31 @@ class ExternalAudioTrackJsonTest {
     @Test
     fun `invalid navigation payload fails closed`() {
         assertTrue(decodeExternalAudioTracks("not-json").isEmpty())
+    }
+
+    @Test
+    fun `language may be omitted from navigation JSON`() {
+        val decoded = decodeExternalAudioTracks(
+            """[{"id":"tr-dub","url":"https://audio.example/tr.m4a","label":"Türkçe Dublaj"}]"""
+        )
+
+        assertEquals(1, decoded.size)
+        assertNull(decoded.single().language)
+        assertTrue(decoded.single().headers.isEmpty())
+    }
+
+    @Test
+    fun `invalid required fields are filtered without discarding valid siblings`() {
+        val decoded = decodeExternalAudioTracks(
+            """[
+              {"id":"","url":"https://audio.example/a.m4a","label":"A"},
+              {"id":"bad-url","url":"","label":"B"},
+              {"id":"bad-label","url":"https://audio.example/c.m4a","label":""},
+              {"id":"ok","url":"https://audio.example/ok.m4a","label":"Valid","language":"tr"}
+            ]"""
+        )
+
+        assertEquals(listOf("ok"), decoded.map(ExternalAudioTrack::id))
+        assertEquals("tr", decoded.single().language)
     }
 }

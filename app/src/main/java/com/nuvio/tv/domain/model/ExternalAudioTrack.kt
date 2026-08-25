@@ -10,7 +10,7 @@ data class ExternalAudioTrack(
     val id: String,
     val url: String,
     val label: String,
-    val language: String?,
+    val language: String? = null,
     val headers: Map<String, String> = emptyMap()
 )
 
