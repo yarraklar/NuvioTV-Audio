@@ -1,6 +1,8 @@
 package com.nuvio.tv.ui.screens.player
 
 import androidx.lifecycle.SavedStateHandle
+import com.nuvio.tv.domain.model.ExternalAudioTrack
+import com.nuvio.tv.domain.model.decodeExternalAudioTracks
 import org.json.JSONArray
 import java.net.URLDecoder
 
@@ -35,7 +37,8 @@ internal data class PlayerNavigationArgs(
     val cloudSessionToken: String?,
     val rememberedAudioLanguage: String?,
     val rememberedAudioName: String?,
-    val launchStartedAtMs: Long?
+    val launchStartedAtMs: Long?,
+    val externalAudioTracks: List<ExternalAudioTrack>
 ) {
     val torrentTrackers: List<String>
         get() {
@@ -94,7 +97,8 @@ internal data class PlayerNavigationArgs(
                 cloudSessionToken = decodedOrNull("cloudSessionToken"),
                 rememberedAudioLanguage = decodedOrNull("rememberedAudioLanguage"),
                 rememberedAudioName = decodedOrNull("rememberedAudioName"),
-                launchStartedAtMs = savedStateHandle.get<String>("launchStartedAtMs")?.toLongOrNull()
+                launchStartedAtMs = savedStateHandle.get<String>("launchStartedAtMs")?.toLongOrNull(),
+                externalAudioTracks = decodeExternalAudioTracks(decodedOrNull("externalAudioTracks"))
             )
         }
     }

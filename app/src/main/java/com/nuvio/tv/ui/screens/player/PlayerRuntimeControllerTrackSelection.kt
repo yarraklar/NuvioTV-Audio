@@ -603,7 +603,9 @@ internal fun PlayerRuntimeController.attachAddonSubtitleViaMediaReload(subtitle:
             filename = currentFilename,
             responseHeaders = currentStreamResponseHeaders,
             mimeTypeOverride = currentStreamMimeType,
-            audioDelayUsProvider = audioDelayUs::get
+            audioDelayUsProvider = audioDelayUs::get,
+            externalAudioTracks = activeExternalAudioTracks(),
+            onExternalAudioLoadError = ::handleExternalAudioLoadError
         ),
         currentPosition
     )
@@ -718,7 +720,8 @@ internal fun PlayerRuntimeController.captureCurrentAudioSelectionForSubtitleRefr
         return PlayerRuntimeController.PendingAudioSelection(
             language = selected.language,
             name = selected.name,
-            streamUrl = currentStreamUrl
+            streamUrl = currentStreamUrl,
+            externalAudioTrackId = selected.externalAudioTrackId
         )
     }
 
@@ -730,7 +733,8 @@ internal fun PlayerRuntimeController.captureCurrentAudioSelectionForSubtitleRefr
                 return PlayerRuntimeController.PendingAudioSelection(
                     language = format.language,
                     name = format.label ?: format.language,
-                    streamUrl = currentStreamUrl
+                    streamUrl = currentStreamUrl,
+                    externalAudioTrackId = format.externalAudioTrackId()
                 )
             }
         }

@@ -110,10 +110,16 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                     val channelLayout = CustomDefaultTrackNameProvider.getChannelLayoutName(
                         format.channelCount
                     )
-                    val langDisplay = format.language?.takeIf { it != "und" }?.let {
+                    val externalAudioTrackId = format.externalAudioTrackId()
+                    val externalAudioTrack = externalAudioTrackId?.let { id ->
+                        currentExternalAudioTracks.firstOrNull { it.id == id }
+                    }
+                    val trackLanguage = externalAudioTrack?.language ?: format.language
+                    val langDisplay = trackLanguage?.takeIf { it != "und" }?.let {
                         com.nuvio.tv.ui.util.languageCodeToName(it)
                     }
-                    val baseName = format.label ?: langDisplay ?: context.getString(com.nuvio.tv.R.string.player_track_audio_fallback, audioTracks.size + 1)
+                    val baseName = externalAudioTrack?.label ?: format.label ?: langDisplay
+                        ?: context.getString(com.nuvio.tv.R.string.player_track_audio_fallback, audioTracks.size + 1)
                     val suffix = listOfNotNull(codecName, channelLayout).joinToString(" ")
                     val displayName = if (suffix.isNotEmpty()) "$baseName ($suffix)" else baseName
 
@@ -121,12 +127,13 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                         TrackInfo(
                             index = audioTracks.size,
                             name = displayName,
-                            language = format.language,
-                            trackId = format.id,
+                            language = trackLanguage,
+                            trackId = externalAudioTrackId ?: format.id,
                             codec = codecName,
                             channelCount = format.channelCount.takeIf { it > 0 },
                             isSelected = isSelected,
-                            sampleRate = format.sampleRate.takeIf { it > 0 }
+                            sampleRate = format.sampleRate.takeIf { it > 0 },
+                            externalAudioTrackId = externalAudioTrackId
                         )
                     )
                 }
@@ -482,6 +489,47 @@ internal fun PlayerRuntimeController.normalizeTrackMatchValue(value: String?): S
     ?.trim()
     ?.takeIf { it.isNotBlank() }
 
+internal fun findPendingAudioSelectionIndex(
+    audioTracks: List<TrackInfo>,
+    externalAudioTrackId: String?,
+    language: String?,
+    name: String?
+): Int {
+    externalAudioTrackId?.takeIf { it.isNotBlank() }?.let { stableId ->
+        audioTracks.indexOfFirst { it.externalAudioTrackId == stableId }
+            .takeIf { it >= 0 }
+            ?.let { return it }
+    }
+
+    fun normalize(value: String?): String? = value
+        ?.lowercase()
+        ?.replace(Regex("\\s+"), " ")
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+
+    val targetLanguage = normalize(language)
+    val targetName = normalize(name)
+    val exactNameIndex = if (targetName != null) {
+        audioTracks.indexOfFirst { normalize(it.name) == targetName }
+    } else {
+        -1
+    }
+    val nameContainsIndex = if (exactNameIndex < 0 && targetName != null) {
+        audioTracks.indexOfFirst { normalize(it.name)?.contains(targetName) == true }
+    } else {
+        -1
+    }
+    if (exactNameIndex >= 0) return exactNameIndex
+    if (nameContainsIndex >= 0) return nameContainsIndex
+    if (targetLanguage == null) return -1
+    return audioTracks.indexOfFirst { track ->
+        val trackLanguage = normalize(track.language)
+        trackLanguage == targetLanguage ||
+            trackLanguage?.startsWith("$targetLanguage-") == true ||
+            trackLanguage?.startsWith("${targetLanguage}_") == true
+    }
+}
+
 internal fun PlayerRuntimeController.maybeRestorePendingAudioSelectionAfterSubtitleRefresh(
     audioTracks: List<TrackInfo>
 ): Int? {
@@ -499,42 +547,12 @@ internal fun PlayerRuntimeController.maybeRestorePendingAudioSelectionAfterSubti
     val targetLang = normalizeTrackMatchValue(pending.language)
     val targetName = normalizeTrackMatchValue(pending.name)
 
-    fun languageMatches(trackLanguage: String?): Boolean {
-        val trackLang = normalizeTrackMatchValue(trackLanguage)
-        return !targetLang.isNullOrBlank() &&
-                !trackLang.isNullOrBlank() &&
-                (trackLang == targetLang ||
-                        trackLang.startsWith("$targetLang-") ||
-                        trackLang.startsWith("${targetLang}_"))
-    }
-
-    val exactNameIndex = if (!targetName.isNullOrBlank()) {
-        audioTracks.indexOfFirst { track ->
-            normalizeTrackMatchValue(track.name) == targetName
-        }
-    } else {
-        -1
-    }
-
-    val nameContainsIndex = if (exactNameIndex < 0 && !targetName.isNullOrBlank()) {
-        audioTracks.indexOfFirst { track ->
-            normalizeTrackMatchValue(track.name)?.contains(targetName) == true
-        }
-    } else {
-        -1
-    }
-
-    val languageIndex = if (exactNameIndex < 0 && nameContainsIndex < 0) {
-        audioTracks.indexOfFirst { track -> languageMatches(track.language) }
-    } else {
-        -1
-    }
-
-    val index = when {
-        exactNameIndex >= 0 -> exactNameIndex
-        nameContainsIndex >= 0 -> nameContainsIndex
-        else -> languageIndex
-    }
+    val index = findPendingAudioSelectionIndex(
+        audioTracks = audioTracks,
+        externalAudioTrackId = pending.externalAudioTrackId,
+        language = pending.language,
+        name = pending.name
+    )
 
     pendingAudioSelectionAfterSubtitleRefresh = null
     if (index < 0) {

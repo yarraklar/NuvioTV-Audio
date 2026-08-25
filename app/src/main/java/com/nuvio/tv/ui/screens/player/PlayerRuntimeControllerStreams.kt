@@ -584,6 +584,8 @@ private fun PlayerRuntimeController.applySelectedStreamState(
         filename = currentFilename,
         responseHeaders = currentStreamResponseHeaders
     )
+    currentExternalAudioTracks = emptyList()
+    failedExternalAudioTrackIds.clear()
     parsingErrorProbeAttempted = false
     applyStreamMetadata(stream)
 }
@@ -861,7 +863,9 @@ internal fun PlayerRuntimeController.switchToSourceStream(
                         filename = currentFilename,
                         responseHeaders = currentStreamResponseHeaders,
                         mimeTypeOverride = currentStreamMimeType,
-                        audioDelayUsProvider = audioDelayUs::get
+                        audioDelayUsProvider = audioDelayUs::get,
+                        externalAudioTracks = activeExternalAudioTracks(),
+                        onExternalAudioLoadError = ::handleExternalAudioLoadError
                     )
                 )
                 player.playWhenReady = true

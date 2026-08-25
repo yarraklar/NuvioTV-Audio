@@ -44,6 +44,7 @@ import com.nuvio.tv.data.repository.EpisodeMappingEntry
 import com.nuvio.tv.data.repository.TraktEpisodeMappingService
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.WatchProgress
+import com.nuvio.tv.domain.model.ExternalAudioTrack
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.StreamRepository
@@ -117,7 +118,8 @@ class PlayerRuntimeController(
     internal data class PendingAudioSelection(
         val language: String?,
         val name: String?,
-        val streamUrl: String
+        val streamUrl: String,
+        val externalAudioTrackId: String? = null
     )
 
     internal data class RememberedTrackSelection(
@@ -179,6 +181,8 @@ class PlayerRuntimeController(
     internal val rememberedAudioName: String? = navigationArgs.rememberedAudioName
     internal val cloudSessionToken: String? = navigationArgs.cloudSessionToken
     internal val mediaSourceFactory = PlayerMediaSourceFactory(context.applicationContext)
+    internal var currentExternalAudioTracks: List<ExternalAudioTrack> = navigationArgs.externalAudioTracks
+    internal val failedExternalAudioTrackIds = mutableSetOf<String>()
 
     internal var currentVideoHash: String? = navigationArgs.videoHash
     internal var currentVideoSize: Long? = navigationArgs.videoSize
