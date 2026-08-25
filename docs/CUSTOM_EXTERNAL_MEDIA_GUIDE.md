@@ -7,6 +7,8 @@ Bu belge, bu forkta Media3/ExoPlayer için eklenen external audio desteğinin ba
 Desteklenen akış:
 
 - Video, oynatmanın ana kaynağı ve ana zaman çizelgesidir.
+- Enabled ve manifestinde `audio` resource'u ilan eden addon'lar, canonical content type ve video ID ile arka planda paralel sorgulanır.
+- Addon sonuçları tamamlandıkça kurulum sırası korunarak yayınlanabilir; tek addon hatası diğer sonuçları engellemez.
 - Sıfır veya daha fazla external audio track, Media3 ile video kaynağına eklenir.
 - External track normal ses menüsünde embedded track'lerle birlikte görünür ve mevcut `TrackSelectionOverride` yolu ile seçilir.
 - External kaynağın yüklenmesi kalıcı olarak başarısız olursa yalnızca o track çıkarılır; video, embedded track'ler, subtitle konfigürasyonları, konum ve play/pause durumu korunarak kaynak yeniden kurulur.
@@ -16,12 +18,16 @@ Bu PoC'nin kapsamı dışındakiler:
 - MPV external audio
 - HLS/DASH external audio manifestleri
 - PAL speed-up/down, offset, drift correction veya runtime senkronizasyon
-- External audio keşfeden/üreten bir server ya da addon protokolü
+- External audio üreten server implementasyonu
 
 ## 2. Gerçek mimari
 
 ```text
 Server/addon/application integration
+        |
+        | GET {addonBase}/audio/{type}/{videoId}.json
+        v
+ExternalAudioRepository (parallel, ordered, failure-isolated discovery)
         |
         | List<ExternalAudioTrack> (JSON navigation argument)
         v
@@ -56,6 +62,10 @@ ExoPlayer track discovery -> existing audio menu -> TrackSelectionOverride
 ### Eklenen üretim dosyaları
 
 - `app/src/main/java/com/nuvio/tv/domain/model/ExternalAudioTrack.kt`: `ExternalAudioTrack` kontratını ve navigation için fail-closed JSON encode/decode yardımcılarını içerir. Boş `id`, `url` veya `label` kayıtları elenir; aynı ID bir kez kabul edilir.
+- `app/src/main/java/com/nuvio/tv/domain/repository/ExternalAudioRepository.kt`: yalnız content type, canonical video ID ve opsiyonel progressive callback alan addon discovery kontratıdır.
+- `app/src/main/java/com/nuvio/tv/data/remote/dto/ExternalAudioResponseDto.kt`: addon `audios` response listesini toleranslı biçimde taşır.
+- `app/src/main/java/com/nuvio/tv/data/mapper/ExternalAudioMapper.kt`: geçerli audio kayıtlarını addon-namespaced stabil ID'li `ExternalAudioTrack` listesine map eder.
+- `app/src/main/java/com/nuvio/tv/data/repository/ExternalAudioRepositoryImpl.kt`: enabled/uyumlu audio addon'larını 20 saniyelik addon-başı timeout ve supervisor izolasyonuyla paralel sorgular; progressive ve final listelerde kurulum sırasını korur.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/ExternalAudioFormatMetadata.kt`: stabil model ID'sini `NUVIO_EXTERNAL_AUDIO_ID` metadata anahtarıyla Media3 `Format` nesnesine yazar ve okur. Media3 internal `Format.id` biçiminden bağımsızdır.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/ExternalAudioMediaSource.kt`: video-first `MergingMediaSource` bileşimini, external audio formatlarını etiketleyen extractor wrapper'larını ve tek-seferlik load error reporter'ı içerir.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerExternalAudio.kt`: aktif/başarısız track yönetimi, stale callback generation guard ve başarısız track'i çıkararak aynı konumda rebuild fallback'ini içerir.
@@ -63,6 +73,8 @@ ExoPlayer track discovery -> existing audio menu -> TrackSelectionOverride
 ### Değişen üretim dosyaları
 
 - `app/src/main/java/com/nuvio/tv/ui/navigation/Screen.kt`: `Player.createRoute` için opsiyonel `externalAudioTracks` parametresi ekler ve listeyi URL-encoded JSON olarak taşır.
+- `app/src/main/java/com/nuvio/tv/data/remote/api/AddonApi.kt`: tek URL argümanlı external audio Retrofit sınırını tanımlar.
+- `app/src/main/java/com/nuvio/tv/core/di/RepositoryModule.kt`: external audio repository Hilt binding'ini içerir.
 - `app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt`: opsiyonel navigation argümanını bildirir.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerNavigationArgs.kt`: external audio JSON listesini güvenli biçimde decode eder.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt`: mevcut video/subtitle/cache/performance hattını korur; her external track için bağımsız progressive kaynak kurar, kaynakları birleştirir ve mevcut audio-delay wrapper'ını birleşimden sonra bir kez uygular.
@@ -80,6 +92,9 @@ MPV controller dosyaları, Trakt/resume/progress kodu ve HDR/Dolby Vision video 
 ### Eklenen test dosyaları
 
 - `app/src/test/java/com/nuvio/tv/domain/model/ExternalAudioTrackJsonTest.kt`: round-trip, bozuk JSON ve doğrulama davranışını test eder.
+- `app/src/test/java/com/nuvio/tv/data/mapper/ExternalAudioMapperTest.kt`: response doğrulama, fail-closed mapping ve addon-namespaced ID davranışını test eder.
+- `app/src/test/java/com/nuvio/tv/data/mapper/AddonMapperAudioResourceTest.kt`: mevcut manifest mapper'ın `audio` resource ve prefix bilgisini değiştirmeden koruduğunu karakterize eder.
+- `app/src/test/java/com/nuvio/tv/data/repository/ExternalAudioRepositoryImplTest.kt`: discovery filtrelerini, endpoint üretimini, gerçek concurrency gate'lerini, hata izolasyonunu ve progressive/final sıralamayı test eder.
 - `app/src/test/java/com/nuvio/tv/ui/screens/player/ExternalAudioCompositionTest.kt`: video-first sırasını, `adjustPeriodTimeOffsets=false`, `clipDurations=false` ve external-yok fast path'ini doğrular. Vendored API davranışındaki değişiklikleri erken yakalamak için Media3 private alanlarını reflection ile kontrol eden bilinçli bir compatibility tripwire'dır.
 - `app/src/test/java/com/nuvio/tv/ui/screens/player/ExternalAudioFormatMetadataTest.kt`: stabil kimliğin Media3 ID rewrite sonrasında kaldığını ve model metadata'sının container içinden gelen sahte aynı anahtara üstün geldiğini doğrular.
 - `app/src/test/java/com/nuvio/tv/ui/screens/player/PendingAudioSelectionMatcherTest.kt`: aynı label/language değerlerine rağmen stabil ID eşleşmesini ve embedded fallback davranışını test eder.
@@ -132,7 +147,17 @@ Embedded audio track'leri mevcut Media3 `Format.id` ve UI yolunu kullanmaya deva
 - Reload öncesi seçili external audio stabil ID ile geri yüklenir; embedded audio için mevcut name/language fallback davranışı korunur.
 - Existing subtitle persistence, selected subtitle ve subtitle UI davranışına müdahale edilmemiştir.
 
-## 7. Local server / player kontratı
+## 7. Addon discovery / local server / player kontratı
+
+Uyumlu bir addon manifesti `audio` resource'u ilan etmelidir. Resource type listesi ve önce resource-level, yoksa top-level `idPrefixes` video ID ile eşleşmelidir. Uygulama içindeki `tv` type'ı endpoint için `series` olarak canonicalize edilir.
+
+Repository yalnız aşağıdaki endpoint'i üretir:
+
+```text
+{addonBasePath}/audio/{encodedType}/{encodedVideoId}.json{addonBaseQuery}
+```
+
+Type ve video ID ayrı path segmentleri olarak encode edilir; addon base path'i ve mevcut query string'i korunur. Repository kontratına selected stream URL, playback header, debrid URL/token, auth header, video hash veya filename verilmez. Addon response'u `audios` listesi içeren bir JSON nesnesidir; aynı raw track ID farklı addon'lardan geldiğinde addon-namespaced effective ID'ler sayesinde ayrı kalır.
 
 Player'a verilen her external audio nesnesi:
 
@@ -169,7 +194,7 @@ Screen.Player.createRoute(
 )
 ```
 
-Bu patch server keşfi veya endpoint protokolü eklemez. Entegrasyonu yapan katman listeyi üretip player route'una vermelidir. URL doğrudan progressive ses dosyası olmalıdır (ör. M4A/AAC/MP3 veya vendored extractor'ların desteklediği başka container). External HLS/DASH manifest desteği bu PoC'de yoktur.
+Discovery repository'sinin progressive sonuçlarını playback lifecycle'a bağlayan katman listeyi player route'una vermelidir. URL doğrudan progressive ses dosyası olmalıdır (ör. M4A/AAC/MP3 veya vendored extractor'ların desteklediği başka container). External HLS/DASH manifest desteği bu PoC'de yoktur.
 
 Server şu garantileri vermelidir:
 
@@ -204,6 +229,8 @@ Yanlış hazırlanmış bir dosya başta offsetli veya zaman içinde drift ediyo
 ### Otomatik doğrulama
 
 - PASS — External model JSON round-trip ve bozuk girişte fail-closed davranış.
+- PASS — Audio addon response mapping, addon-namespaced stabil ID ve manifest resource karakterizasyonu.
+- PASS — Enabled/type/prefix discovery, query-preserving endpoint, concurrent fetch, addon hata izolasyonu ve kurulum-sıralı progressive/final repository sonuçları.
 - PASS — Stabil ID, Media3'ün örnek `1:` Format ID rewrite'ından bağımsız kalıyor.
 - PASS — Model metadata'sı container içindeki çakışan marker'a üstün geliyor.
 - PASS — Video child 0; period offset adjustment ve duration clipping kapalı.
