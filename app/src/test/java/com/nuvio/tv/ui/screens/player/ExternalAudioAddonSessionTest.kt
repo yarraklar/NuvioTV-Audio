@@ -9,6 +9,39 @@ import java.lang.reflect.Modifier
 
 class ExternalAudioAddonSessionTest {
     @Test
+    fun `external audio type canonicalization maps tv without accepting missing identity`() {
+        assertEquals("series", canonicalExternalAudioType("TV"))
+        assertEquals("movie", canonicalExternalAudioType(" Movie "))
+        assertNull(canonicalExternalAudioType(null))
+        assertNull(canonicalExternalAudioType("   "))
+    }
+
+    @Test
+    fun `route tracks win id collisions while addon order remains stable`() {
+        val merged = mergeExternalAudioTracks(
+            baseTracks = listOf(track("route"), track("shared")),
+            addonTracks = listOf(track("addon-a"), track("shared"), track("addon-b")),
+            failedTrackIds = emptySet()
+        )
+
+        assertEquals(
+            listOf("route", "shared", "addon-a", "addon-b"),
+            merged.map(ExternalAudioTrack::id)
+        )
+    }
+
+    @Test
+    fun `failed track ids are excluded from the merged list`() {
+        val merged = mergeExternalAudioTracks(
+            baseTracks = listOf(track("route"), track("failed-route")),
+            addonTracks = listOf(track("addon"), track("failed-addon")),
+            failedTrackIds = setOf("failed-route", "failed-addon")
+        )
+
+        assertEquals(listOf("route", "addon"), merged.map(ExternalAudioTrack::id))
+    }
+
+    @Test
     fun `audio arriving before first playable gate is held then flushed once`() {
         val session = ExternalAudioAddonSession()
         val identity = ExternalAudioContentIdentity("movie", "tt15239678")

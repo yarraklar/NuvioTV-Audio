@@ -7,6 +7,19 @@ internal data class ExternalAudioContentIdentity(
     val videoId: String
 )
 
+internal fun canonicalExternalAudioType(type: String?): String? = type
+    ?.trim()
+    ?.takeIf(String::isNotBlank)
+    ?.let { if (it.equals("tv", ignoreCase = true)) "series" else it.lowercase() }
+
+internal fun mergeExternalAudioTracks(
+    baseTracks: List<ExternalAudioTrack>,
+    addonTracks: List<ExternalAudioTrack>,
+    failedTrackIds: Set<String>
+): List<ExternalAudioTrack> = (baseTracks + addonTracks)
+    .filterNot { it.id in failedTrackIds }
+    .distinctBy(ExternalAudioTrack::id)
+
 internal class ExternalAudioAddonSession {
     internal sealed interface Token
 

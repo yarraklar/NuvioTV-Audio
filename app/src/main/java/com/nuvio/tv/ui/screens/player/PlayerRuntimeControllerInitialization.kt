@@ -983,6 +983,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         "bufferEngine=${playerSettings.bufferEngineEnabled} parallel=${mediaSourceFactory.useParallelConnections} " +
                         "vodCache=${mediaSourceFactory.vodCacheEnabled} tunneling=${playerSettings.effectiveTunnelingEnabled}"
                 )
+                prepareExternalAudioAddonSession()
                 val initialMediaSource = mediaSourceFactory.createMediaSource(
                     context = context,
                     url = url,
@@ -1144,6 +1145,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                                 is PlayerStartupPlaybackPolicy.ReadyAction.TunneledFirstReady -> {
                                     mediaSourceFactory.unlockStartupPrefetch()
                                     playbackAnalyticsDiagnostics.onSyntheticFirstFrame(this@apply)
+                                    markExternalAudioPlaybackReady()
                                     if (_uiState.value.postPlayDismissedForCurrentEpisode) {
                                         _uiState.update { it.copy(postPlayDismissedForCurrentEpisode = false) }
                                     }
@@ -1315,6 +1317,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         finishLoadingDiagnostics("first_frame_rendered")
 
                         if (isFirstFrame) {
+                            markExternalAudioPlaybackReady()
                             currentDiagnostics = recordFirstFrameDiagnostics(this@apply, currentDiagnostics, playerSettings)
                         }
                     }
@@ -1767,6 +1770,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
                 })
             }
+            startExternalAudioAddonQuery()
             if (!startupSubtitlePreparation.fetchCompleted) {
                 fetchAddonSubtitles()
             }

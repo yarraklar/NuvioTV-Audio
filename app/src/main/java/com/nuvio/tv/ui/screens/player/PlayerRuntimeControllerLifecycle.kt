@@ -9,6 +9,10 @@ internal fun PlayerRuntimeController.releasePlayer() {
 }
 
 internal fun PlayerRuntimeController.releasePlayer(flushPlaybackState: Boolean) {
+    externalAudioAddonJob?.cancel()
+    externalAudioAddonJob = null
+    externalAudioAddonSession.invalidate()
+    externalAudioAddonToken = null
     externalAudioLoadErrorGuard.invalidate()
     logScrobbleDiagnostic("release_player", "flushPlaybackState=$flushPlaybackState")
     isReleasingPlayer = true
