@@ -18,8 +18,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -36,7 +39,7 @@ class ExternalAudioRepositoryImpl @Inject constructor(
     ): List<ExternalAudioTrack> = withContext(Dispatchers.IO) {
         val requestType = canonicalType(type)
         val addons = try {
-            addonRepository.getInstalledAddons().first().enabledAddons()
+            installedAddonsOrEmpty().enabledAddons()
                 .filter { it.supportsAudioResource(requestType, videoId) }
         } catch (e: CancellationException) {
             throw e
@@ -44,7 +47,7 @@ class ExternalAudioRepositoryImpl @Inject constructor(
             return@withContext emptyList()
         }
         val results = arrayOfNulls<List<ExternalAudioTrack>>(addons.size)
-        val lock = Any()
+        val emissionMutex = Mutex()
 
         supervisorScope {
             addons.mapIndexed { index, addon ->
@@ -58,13 +61,13 @@ class ExternalAudioRepositoryImpl @Inject constructor(
                     } catch (_: Exception) {
                         emptyList()
                     }
-                    val snapshot = synchronized(lock) {
+                    emissionMutex.withLock {
                         results[index] = tracks
-                        results.filterNotNull().flatten()
-                    }
-                    if (tracks.isNotEmpty() && onTracksEmitted != null) {
-                        withContext(Dispatchers.Main.immediate) {
-                            onTracksEmitted(snapshot)
+                        if (tracks.isNotEmpty() && onTracksEmitted != null) {
+                            val snapshot = results.filterNotNull().flatten()
+                            withContext(Dispatchers.Main.immediate) {
+                                onTracksEmitted(snapshot)
+                            }
                         }
                     }
                 }
@@ -73,6 +76,13 @@ class ExternalAudioRepositoryImpl @Inject constructor(
 
         results.filterNotNull().flatten()
     }
+
+    private suspend fun installedAddonsOrEmpty(): List<Addon> =
+        withTimeoutOrNull(INSTALLED_ADDONS_WAIT_MS) {
+            addonRepository.getInstalledAddons()
+                .filter { it.isNotEmpty() }
+                .firstOrNull()
+        }.orEmpty()
 
     private suspend fun fetchAddonTracks(
         addon: Addon,
@@ -122,6 +132,7 @@ class ExternalAudioRepositoryImpl @Inject constructor(
 
     private companion object {
         const val AUDIO_RESOURCE = "audio"
+        const val INSTALLED_ADDONS_WAIT_MS = 750L
         const val PER_ADDON_TIMEOUT_MS = 20_000L
     }
 }

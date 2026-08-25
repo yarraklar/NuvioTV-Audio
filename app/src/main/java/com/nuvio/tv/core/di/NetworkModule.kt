@@ -60,6 +60,11 @@ private object TraktHttpTrace {
     fun nextRequestId(): Long = requestCounter.incrementAndGet()
 }
 
+private val HTTP_URL_IN_LOG_MESSAGE = Regex("https?://\\S+")
+
+internal fun sanitizeHttpLogMessage(message: String): String =
+    HTTP_URL_IN_LOG_MESSAGE.replace(message, "<url-redacted>")
+
 private fun normalizedBaseUrl(rawUrl: String, fallback: String): String {
     val trimmed = rawUrl.trim()
     if (trimmed.isBlank()) return fallback
@@ -136,7 +141,9 @@ object NetworkModule {
                     response
                 }
             }
-            .addInterceptor(HttpLoggingInterceptor().apply {
+            .addInterceptor(HttpLoggingInterceptor { message ->
+                Log.d("OkHttp", sanitizeHttpLogMessage(message))
+            }.apply {
                 level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
                         else HttpLoggingInterceptor.Level.NONE
             })

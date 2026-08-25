@@ -14,18 +14,29 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
@@ -85,6 +96,47 @@ class ExternalAudioRepositoryImplTest {
 
         assertEquals(emptyList<ExternalAudioTrack>(), repository.getExternalAudioTracks("series", "tt123:1:1"))
         coVerify(exactly = 0) { api.getExternalAudios(any()) }
+    }
+
+    @Test
+    fun `initial empty installed addon seed is skipped while manifests load`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+        val repository = repository(
+            api,
+            flowOf(
+                emptyList(),
+                listOf(addon(id = "addon.a"))
+            )
+        )
+
+        assertEquals(
+            listOf("addon.a::track-a"),
+            repository.getExternalAudioTracks("movie", "tt123").map(ExternalAudioTrack::id)
+        )
+    }
+
+    @Test
+    fun `cancellation while awaiting installed addons is propagated`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+        val repository = repository(
+            api,
+            flow {
+                awaitCancellation()
+            }
+        )
+        val request = async {
+            repository.getExternalAudioTracks("movie", "tt123")
+        }
+        runCurrent()
+
+        request.cancel()
+
+        try {
+            request.await()
+            fail("CancellationException expected")
+        } catch (_: CancellationException) {
+            // Parent cancellation must leave the repository boundary unchanged.
+        }
     }
 
     @Test
@@ -265,6 +317,45 @@ class ExternalAudioRepositoryImplTest {
     }
 
     @Test
+    fun `progressive callback delivery is serialized so cumulative snapshots cannot regress`() = runTest {
+        Dispatchers.setMain(Dispatchers.IO)
+        val api = audioApi(audioResponse("shared", "Shared"))
+        val repository = repository(
+            api,
+            addon(id = "addon.a", baseUrl = "https://addon-a.example"),
+            addon(id = "addon.b", baseUrl = "https://addon-b.example")
+        )
+        val callbackOrdinal = AtomicInteger(0)
+        val firstCallbackEntered = CountDownLatch(1)
+        val releaseFirstCallback = CountDownLatch(1)
+        val secondCallbackEntered = CountDownLatch(1)
+        val emittedSizes = Collections.synchronizedList(mutableListOf<Int>())
+
+        val result = async {
+            repository.getExternalAudioTracks("movie", "tt123") { tracks ->
+                if (callbackOrdinal.incrementAndGet() == 1) {
+                    firstCallbackEntered.countDown()
+                    releaseFirstCallback.await(5, TimeUnit.SECONDS)
+                } else {
+                    secondCallbackEntered.countDown()
+                }
+                emittedSizes += tracks.size
+            }
+        }
+        runCurrent()
+
+        assertTrue(firstCallbackEntered.await(5, TimeUnit.SECONDS))
+        try {
+            assertFalse(secondCallbackEntered.await(300, TimeUnit.MILLISECONDS))
+        } finally {
+            releaseFirstCallback.countDown()
+        }
+
+        assertEquals(2, result.await().size)
+        assertEquals(listOf(1, 2), emittedSizes)
+    }
+
+    @Test
     fun `same raw id from different addons remains distinct`() = runTest {
         val api = audioApi(audioResponse("shared", "Shared"))
         val repository = repository(api, addon(id = "addon.a"), addon(id = "addon.b"))
@@ -276,11 +367,18 @@ class ExternalAudioRepositoryImplTest {
     }
 
     private fun repository(api: AddonApi, vararg addons: Addon): ExternalAudioRepositoryImpl {
+        return repository(api, flowOf(addons.toList()))
+    }
+
+    private fun repository(
+        api: AddonApi,
+        installedAddons: Flow<List<Addon>>
+    ): ExternalAudioRepositoryImpl {
         val context = mockk<Context>(relaxed = true) {
             every { getString(any()) } returns "Network error"
         }
         val addonRepository = mockk<AddonRepository>(relaxed = true) {
-            every { getInstalledAddons() } returns flowOf(addons.toList())
+            every { getInstalledAddons() } returns installedAddons
         }
         return ExternalAudioRepositoryImpl(context, api, addonRepository)
     }
