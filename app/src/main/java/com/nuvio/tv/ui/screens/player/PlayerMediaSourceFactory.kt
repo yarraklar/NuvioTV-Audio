@@ -2,6 +2,8 @@ package com.nuvio.tv.ui.screens.player
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -13,7 +15,10 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MediaSourceEventListener
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -23,6 +28,7 @@ import com.nuvio.tv.NuvioApplication
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.VodCacheSizeMode
+import com.nuvio.tv.domain.model.ExternalAudioTrack
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -30,6 +36,7 @@ import okhttp3.Request
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.SocketTimeoutException
+import java.io.IOException
 import java.net.URLDecoder
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -88,7 +95,9 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         responseHeaders: Map<String, String> = emptyMap(),
         mimeTypeOverride: String? = null,
         audioDelayUsProvider: (() -> Long)? = null,
-        mediaMetadata: androidx.media3.common.MediaMetadata? = null
+        mediaMetadata: androidx.media3.common.MediaMetadata? = null,
+        externalAudioTracks: List<ExternalAudioTrack> = emptyList(),
+        onExternalAudioLoadError: ((ExternalAudioTrack, IOException) -> Unit)? = null
     ): MediaSource {
         val sanitizedHeaders = sanitizeHeaders(headers)
         val httpDataSourceFactory = PlayerPlaybackNetworking.createDataSourceFactory(context, sanitizedHeaders)
@@ -186,25 +195,75 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         }
         val forceDefaultFactory = customExtractorsFactory != null || customSubtitleParserFactory != null
 
-        // Sidecar subtitles are more reliable through DefaultMediaSourceFactory.
-        if (subtitleConfigurations.isNotEmpty()) {
-            return wrapAudioDelay(
-                mediaSource = defaultFactory.createMediaSource(mediaItem),
-                audioDelayUsProvider = audioDelayUsProvider
+        val videoSource = if (subtitleConfigurations.isNotEmpty()) {
+            // Sidecar subtitles are more reliable through DefaultMediaSourceFactory.
+            defaultFactory.createMediaSource(mediaItem)
+        } else {
+            when {
+                isHls && !forceDefaultFactory -> HlsMediaSource.Factory(httpDataSourceFactory)
+                    .setAllowChunklessPreparation(true)
+                    .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                    .createMediaSource(mediaItem)
+                isDash && !forceDefaultFactory -> DashMediaSource.Factory(httpDataSourceFactory)
+                    .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                    .createMediaSource(mediaItem)
+                else -> defaultFactory.createMediaSource(mediaItem)
+            }
+        }
+        val externalAudioSources = externalAudioTracks.map { track ->
+            buildExternalAudioMediaSource(
+                context = context,
+                track = track,
+                onLoadError = onExternalAudioLoadError
             )
         }
+        val composedSource = composeExternalAudioSources(videoSource, externalAudioSources)
+        return wrapAudioDelay(mediaSource = composedSource, audioDelayUsProvider = audioDelayUsProvider)
+    }
 
-        val mediaSource = when {
-            isHls && !forceDefaultFactory -> HlsMediaSource.Factory(httpDataSourceFactory)
-                .setAllowChunklessPreparation(true)
-                .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
-                .createMediaSource(mediaItem)
-            isDash && !forceDefaultFactory -> DashMediaSource.Factory(httpDataSourceFactory)
-                .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
-                .createMediaSource(mediaItem)
-            else -> defaultFactory.createMediaSource(mediaItem)
+    private fun buildExternalAudioMediaSource(
+        context: Context,
+        track: ExternalAudioTrack,
+        onLoadError: ((ExternalAudioTrack, IOException) -> Unit)?
+    ): MediaSource {
+        val dataSourceFactory = PlayerPlaybackNetworking.createDataSourceFactory(
+            context,
+            sanitizeHeaders(track.headers)
+        )
+        val extractorsFactory = ExternalAudioExtractorsFactory(
+            delegate = DefaultExtractorsFactory(),
+            track = track
+        )
+        val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+            .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+            .createMediaSource(
+                MediaItem.Builder()
+                    .setUri(track.url)
+                    .setMediaId(track.id)
+                    .build()
+            )
+
+        if (onLoadError != null) {
+            val reported = AtomicBoolean(false)
+            mediaSource.addEventListener(
+                Handler(Looper.getMainLooper()),
+                object : MediaSourceEventListener {
+                    override fun onLoadError(
+                        windowIndex: Int,
+                        mediaPeriodId: MediaSource.MediaPeriodId?,
+                        loadEventInfo: LoadEventInfo,
+                        mediaLoadData: MediaLoadData,
+                        error: IOException,
+                        wasCanceled: Boolean
+                    ) {
+                        if (!wasCanceled && reported.compareAndSet(false, true)) {
+                            onLoadError(track, error)
+                        }
+                    }
+                }
+            )
         }
-        return wrapAudioDelay(mediaSource = mediaSource, audioDelayUsProvider = audioDelayUsProvider)
+        return mediaSource
     }
 
     fun shutdown() {
