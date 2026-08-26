@@ -18,10 +18,7 @@ object ExternalAudioAddons {
     /**
      * Read timeout for the dedicated audio-addon HTTP client. Kept slightly
      * above [PER_ADDON_TIMEOUT_MS] so OkHttp never fires before the coroutine
-     * window closes.
+     * window closes. Consumed by [com.nuvio.tv.core.di.NetworkModule].
      */
     const val CLIENT_READ_TIMEOUT_MS = 330_000L
-
-    /** Legacy shared-addon-client window kept for reference/tests. */
-    const val LEGACY_PER_ADDON_TIMEOUT_MS = 20_000L
 }

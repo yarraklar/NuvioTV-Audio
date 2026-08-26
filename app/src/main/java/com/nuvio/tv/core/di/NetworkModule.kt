@@ -44,6 +44,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.diagnostics.SentryNetworkBreadcrumbInterceptor
+import com.nuvio.tv.data.repository.ExternalAudioAddons
 import java.io.File
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -331,7 +332,7 @@ object NetworkModule {
     @Named("audioAddon")
     fun provideAudioAddonOkHttpClient(okHttpClient: OkHttpClient): OkHttpClient =
         okHttpClient.newBuilder()
-            .readTimeout(330, TimeUnit.SECONDS)
+            .readTimeout(ExternalAudioAddons.CLIENT_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .build()
 
     @Provides
