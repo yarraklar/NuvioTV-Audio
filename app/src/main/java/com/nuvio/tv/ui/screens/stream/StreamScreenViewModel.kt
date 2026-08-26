@@ -1674,7 +1674,11 @@ class StreamScreenViewModel @Inject constructor(
         }
 
         return try {
-            val allSubtitles = subtitleRepository.getSubtitles(
+            // The external-player launch path BLOCKS on subtitle discovery before
+            // it can start the player, so it must not inherit the in-player 300s
+            // late-arrival window: cap the wait at the legacy 20s budget.
+            val allSubtitles = kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+            subtitleRepository.getSubtitles(
                 type = metadata.contentType,
                 id = metadata.contentId,
                 videoId = metadata.videoId,
@@ -1694,6 +1698,7 @@ class StreamScreenViewModel @Inject constructor(
                     }
                 }
             )
+            }.orEmpty()
 
             // Filter to preferred languages only
             val filtered = allSubtitles.filter { subtitle ->
