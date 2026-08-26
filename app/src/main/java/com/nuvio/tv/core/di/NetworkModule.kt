@@ -45,6 +45,7 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import com.nuvio.tv.data.repository.ExternalAudioAddons
+import com.nuvio.tv.data.repository.SubtitleAddons
 import java.io.File
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -352,6 +353,38 @@ object NetworkModule {
     @Singleton
     @Named("audioAddon")
     fun provideAudioAddonApi(@Named("audioAddon") retrofit: Retrofit): AddonApi =
+        retrofit.create(AddonApi::class.java)
+
+    /**
+     * Dedicated long-read-timeout client for the subtitle-addon pipeline,
+     * mirroring the audioAddon client: subtitle addons may prepare results
+     * slowly and playback never blocks on their response.
+     */
+    @Provides
+    @Singleton
+    @Named("subtitleAddon")
+    fun provideSubtitleAddonOkHttpClient(okHttpClient: OkHttpClient): OkHttpClient =
+        okHttpClient.newBuilder()
+            .readTimeout(SubtitleAddons.CLIENT_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .build()
+
+    @Provides
+    @Singleton
+    @Named("subtitleAddon")
+    fun provideSubtitleAddonRetrofit(
+        @Named("subtitleAddon") okHttpClient: OkHttpClient,
+        moshi: Moshi
+    ): Retrofit =
+        Retrofit.Builder()
+            .baseUrl("https://placeholder.nuvio.tv/")
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+
+    @Provides
+    @Singleton
+    @Named("subtitleAddon")
+    fun provideSubtitleAddonApi(@Named("subtitleAddon") retrofit: Retrofit): AddonApi =
         retrofit.create(AddonApi::class.java)
 
     @Provides

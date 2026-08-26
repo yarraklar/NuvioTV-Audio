@@ -21,16 +21,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
+import javax.inject.Named
 
 class SubtitleRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val api: AddonApi,
-    private val addonRepository: AddonRepositoryImpl
+    private val addonRepository: AddonRepositoryImpl,
+    @param:Named("subtitleAddon") private val api: AddonApi
 ) : SubtitleRepository {
 
     companion object {
         private const val TAG = "SubtitleRepository"
-        private const val PER_ADDON_TIMEOUT_MS = 20_000L
     }
 
     override suspend fun getSubtitles(
@@ -80,7 +80,7 @@ class SubtitleRepositoryImpl @Inject constructor(
                 async {
                     val addonStartMs = System.currentTimeMillis()
                     val subtitles = try {
-                        withTimeoutOrNull(PER_ADDON_TIMEOUT_MS) {
+                        withTimeoutOrNull(SubtitleAddons.PER_ADDON_TIMEOUT_MS) {
                             fetchSubtitlesFromAddon(addon, type, id, videoId, videoHash, videoSize, filename)
                         }
                     } catch (e: CancellationException) {
@@ -109,7 +109,7 @@ class SubtitleRepositoryImpl @Inject constructor(
                         if (subtitles == null) {
                             Log.w(
                                 TAG,
-                                "Subtitle fetch timed out for addon=${addon.name} after ${PER_ADDON_TIMEOUT_MS}ms"
+                                "Subtitle fetch timed out for addon=${addon.name} after ${SubtitleAddons.PER_ADDON_TIMEOUT_MS}ms"
                             )
                         }
                         emptyList()
