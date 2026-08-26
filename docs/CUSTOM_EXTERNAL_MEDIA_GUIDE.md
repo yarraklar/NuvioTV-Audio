@@ -68,17 +68,19 @@ ExoPlayer track discovery -> existing audio menu -> TrackSelectionOverride
 - `app/src/main/java/com/nuvio/tv/domain/repository/ExternalAudioRepository.kt`: yalnız content type, canonical video ID ve opsiyonel progressive callback alan addon discovery kontratıdır.
 - `app/src/main/java/com/nuvio/tv/data/remote/dto/ExternalAudioResponseDto.kt`: addon `audios` response listesini toleranslı biçimde taşır.
 - `app/src/main/java/com/nuvio/tv/data/mapper/ExternalAudioMapper.kt`: geçerli audio kayıtlarını addon-namespaced stabil ID'li `ExternalAudioTrack` listesine map eder. Effective ID `percentEncode(addonId)::percentEncode(rawTrackId)` biçimindedir; http(s) olmayan URL, bozuk headers tipi veya eksik zorunlu alan tek kaydı eler ama listeyi bozmaz; aynı addon içinde duplicate raw ID'de ilk geçerli kayıt korunur.
-- `app/src/main/java/com/nuvio/tv/data/repository/ExternalAudioRepositoryImpl.kt`: enabled/uyumlu audio addon'larını 20 saniyelik addon-başı timeout (`PER_ADDON_TIMEOUT_MS`) ve supervisor izolasyonuyla paralel sorgular; progressive ve final listelerde kurulum sırasını korur. Yüklü addon akışı 750 ms beklenir (`INSTALLED_ADDONS_WAIT_MS`); addon listesi bu pencerede boş kalırsa discovery video-only playback'i engellemeden boş döner. Endpoint yalnız type + video ID taşır.
+- `app/src/main/java/com/nuvio/tv/data/repository/ExternalAudioRepositoryImpl.kt`: enabled/uyumlu audio addon'larını 5 dakikalık addon-başı timeout (`ExternalAudioAddons.PER_ADDON_TIMEOUT_MS = 300_000`) ve supervisor izolasyonuyla paralel sorgular; progressive ve final listelerde kurulum sırasını korur. Yüklü addon akışı 750 ms beklenir (`INSTALLED_ADDONS_WAIT_MS`); addon listesi bu pencerede boş kalırsa discovery video-only playback'i engellemeden boş döner. Endpoint yalnız type + video ID taşır (opt-in stream context açıkken ek query parametreleri eklenir; aşağıya bakın).
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/ExternalAudioFormatMetadata.kt`: stabil model ID'sini `NUVIO_EXTERNAL_AUDIO_ID` metadata anahtarıyla Media3 `Format` nesnesine yazar ve okur. Media3 internal `Format.id` biçiminden bağımsızdır.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/ExternalAudioMediaSource.kt`: video-first `MergingMediaSource` bileşimini, external audio formatlarını etiketleyen extractor wrapper'ları, policy-korelasyonlu terminal karar raporlayıcısını (`ExternalAudioLoadErrorReporter`) ve player policy'sini delege eden `ExternalAudioLoadErrorHandlingPolicy`'yi içerir.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/ExternalAudioAddonSession.kt`: late-arrival oturum durumunu tutar: `ExternalAudioContentIdentity` (type+videoId), `canonicalExternalAudioType` (`tv`→`series`, null/blank reddeder), saf birleştirme yardımcısı `mergeExternalAudioTracks` (route öncelikli, failed-ID filtreli, `distinctBy(id)` sıra koruyucu) ve opaque token/generation/first-playable-gate semantiğiyle `ExternalAudioAddonSession`.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerExternalAudio.kt`: aktif/başarısız track yönetimi, stale callback generation guard, audio-addon yaşam döngüsü fonksiyonları (`prepareExternalAudioAddonSession`, `startExternalAudioAddonQuery`, `markExternalAudioPlaybackReady`) ve konum/durum koruyarak yeniden kuran tek serileştirilmiş `recomposeExternalAudioSources` yolunu içerir.
+- `app/src/main/java/com/nuvio/tv/data/repository/ExternalAudioAddons.kt`: audio addon hattının ayar sabitleri — `PER_ADDON_TIMEOUT_MS = 300_000` (addon-başı bekleme penceresi) ve `CLIENT_READ_TIMEOUT_MS = 330_000` (dedike HTTP client'ın read timeout'u; NetworkModule tüketir). Tek doğruluk kaynağı burasıdır.
+- `app/src/main/java/com/nuvio/tv/data/repository/SubtitleAddons.kt`: subtitle addon hattının birebir karşılığı — `PER_ADDON_TIMEOUT_MS = 300_000`, `CLIENT_READ_TIMEOUT_MS = 330_000`.
 
 ### Değişen üretim dosyaları
 
 - `app/src/main/java/com/nuvio/tv/ui/navigation/Screen.kt`: `Player.createRoute` için opsiyonel `externalAudioTracks` parametresi ekler ve listeyi URL-encoded JSON olarak taşır.
 - `app/src/main/java/com/nuvio/tv/data/remote/api/AddonApi.kt`: tek URL argümanlı external audio Retrofit sınırını tanımlar.
-- `app/src/main/java/com/nuvio/tv/core/di/NetworkModule.kt`: debug `HttpLoggingInterceptor` çıktısı `sanitizeHttpLogMessage` üzerinden geçirilir; query string içeren istek URL'leri Logcat'e `<url-redacted>` olarak yazılır. Böylece audio endpoint'teki video ID sorgusu log'a düşmez. Davranış `NetworkLoggingSanitizationTest` ile korunur.
+- `app/src/main/java/com/nuvio/tv/core/di/NetworkModule.kt`: debug `HttpLoggingInterceptor` çıktısı `sanitizeHttpLogMessage` üzerinden geçirilir; query string içeren istek URL'leri Logcat'e `<url-redacted>` olarak yazılır. Böylece audio endpoint'teki video ID sorgusu log'a düşmez. Davranış `NetworkLoggingSanitizationTest` ile korunur. Ayrıca audio ve subtitle addon hatları için dedike uzun-timeout client'lar sağlar: `@Named("audioAddon")` ve `@Named("subtitleAddon")` OkHttpClient (readTimeout = ilgili `*_CLIENT_READ_TIMEOUT_MS`, 330 sn) → Retrofit → AddonApi zinciri. Bu nitelikli bağlamalar YALNIZ `ExternalAudioRepositoryImpl` ve `SubtitleRepositoryImpl` tarafından `@param:Named(...)` ile enjekte edilir; stream/meta/catalog/addon repository'leri niteliksiz paylaşılan client'ı (60 sn) kullanmaya devam eder. DİKKAT: injection noktasında `@Named` niteleyicisi unutulursa Dagger sessizce 60 sn'lik paylaşılan client'ı bağlar — uzun pencere sessizce devre dışı kalır (bu hata bir kez yaşandı, `ea2d9e823` ile düzeltildi).
 - `app/src/main/java/com/nuvio/tv/core/di/RepositoryModule.kt`: external audio repository Hilt binding'ini içerir.
 - `app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt`: opsiyonel navigation argümanını bildirir.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerNavigationArgs.kt`: external audio JSON listesini güvenli biçimde decode eder.
@@ -91,6 +93,8 @@ ExoPlayer track discovery -> existing audio menu -> TrackSelectionOverride
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerTrackSelection.kt`: subtitle kaynak yenilemesinde seçili external audio'nun stabil ID'sini yakalar ve yeni birleşime external track'leri yeniden ekler.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerTracks.kt`: Media3 track'lerini modele eşler; external için `ExternalAudioTrack.id`, embedded için mevcut `Format.id` davranışını kullanır.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerUiState.kt`: audio track UI modeline opsiyonel `externalAudioTrackId` ekler.
+- `app/src/main/java/com/nuvio/tv/data/repository/SubtitleRepositoryImpl.kt`: yalnız ağ penceresi/DI kablolaması değişti — addon-başı timeout `SubtitleAddons.PER_ADDON_TIMEOUT_MS` (300 sn) oldu ve `AddonApi` artık `@param:Named("subtitleAddon")` client'tan gelir. Subtitle seçim/kalıcılık/sidecar/legacy-reload mantığına hiçbir dokunuş yapılmadı (AGENTS.md kısıtı korunur).
+- `app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt`: `fetchSubtitlesForExternalPlayer` (harici oynatıcıya altyazı iletme) yolu oynatıcıyı başlatmadan önce subtitle cevabını BEKLEDİĞİ için kendi 20 sn bütçesiyle (`withTimeoutOrNull(20_000L)`) sınırlandı; aksi halde askıda bir addon harici oynatıcı başlatmasını dakikalarca geciktirebilirdi (`f268c6c00`). Oynatıcı içi yollar 300 sn pencerede kalır.
 - `README.md`: bu bakım rehberine kısa yönlendirme ekler.
 
 MPV controller dosyaları, Trakt/resume/progress kodu ve HDR/Dolby Vision video hattı değiştirilmemiştir.
@@ -291,6 +295,21 @@ Audio addon sonuçları video açılışını beklemez. Gerçek akış:
 
 Bir audio addon cevap vermezse/hata verirse diğer addon sonuçları korunur; tüm discovery boş dönerse video external audio olmadan normal açılır. URL doğrudan progressive ses dosyası olmalıdır (ör. M4A/AAC/MP3 veya vendored extractor'ların desteklediği başka container). External HLS/DASH manifest desteği bu PoC'de yoktur.
 
+#### Late-arrival zaman bütçeleri (audio + subtitle)
+
+Addon cevap penceresi bilinçli olarak cömert tutulur, çünkü gerçek senkron sunucuları düzeltilmiş ses/altyazıyı dakikalar sonra üretebilir. Oynatıcı hiçbir adımda bu beklemeyle bloklanmaz — sonuçlar geldiği an progressive emission ile menüye düşer:
+
+| Hat | Addon-başı bekleme | HTTP read timeout | Client |
+|---|---|---|---|
+| Audio addon | 300 sn (`ExternalAudioAddons.PER_ADDON_TIMEOUT_MS`) | 330 sn | `@Named("audioAddon")` |
+| Subtitle addon (oynatıcı içi) | 300 sn (`SubtitleAddons.PER_ADDON_TIMEOUT_MS`) | 330 sn | `@Named("subtitleAddon")` |
+| Harici oynatıcıya altyazı | 20 sn (eski bütçe, `withTimeoutOrNull`) | — | aynı repository, dış sarmalayıcı |
+| Stream/meta addon'ları | upstream değerleri (dokunulmadı) | 60 sn | niteliksiz paylaşılan client |
+
+Kural: coroutine penceresi her zaman OkHttp read timeout'undan kısa olmalıdır; aksi halde hata mesajları kafa karıştırır. Sabitler `ExternalAudioAddons.kt` / `SubtitleAddons.kt` içinde tek doğruluk kaynağıdır; `NetworkModule` bunları tüketir.
+
+Test server'ında bu davranış `?delay=<saniye>` query parametresiyle simüle edilir (addon manifest URL'sine eklenir, ör. `http://192.168.1.x:5050/manifest.json?delay=180`): Nuvio parametreyi saklar ve her audio isteğine iletir; sunucu cevabı o kadar bekletir ve track listesi o an menüye düşer.
+
 Server şu garantileri vermelidir:
 
 - Audio başlangıcı video timeline'ının 0 noktasına hazırlanmıştır.
@@ -335,6 +354,7 @@ Yanlış hazırlanmış bir dosya başta offsetli veya zaman içinde drift ediyo
 - PASS — Media3 ile hizalanmış terminal/duplicate external load error fallback, transient retry'da track korunması ve stale/release guard (`ExternalAudioFailurePolicyTest`, 5 test).
 - PASS — Late-arrival session guard'ları: pre-gate bekletme/tek seferlik flush, duplicate bastırma, stale generation/content identity reddi, release invalidation, route/addon merge önceliği (`ExternalAudioAddonSessionTest`, 10 test).
 - PASS — Debug network log URL kırmızılama (`NetworkLoggingSanitizationTest`, 2 test).
+- PASS — Stream context paylaşımı: null context legacy endpoint'i birebir korur; 4 alan encoded eklenir; addon base query korunur; boş alanlar atlanır; dejenere base query'lerde (`?debug`, çıplak `?`) double-`?` oluşmaz; non-ASCII filename UTF-8 percent-encode (`ExternalAudioRepositoryImplTest`, 20 test).
 - PASS — Mevcut `PlayerMediaSourceFactoryTest` regresyon testi (13 test).
 - PASS — Task 6 hedefli regresyon koşusu (bu workspace): 5 sınıfta 32 test, 0 failure.
 - PASS — `:app:assembleFullDebug` (bu kopyada doğrulandı): 5 ABI APK'sı üretildi (arm64-v8a, armeabi-v7a, x86, x86_64, universal). Repository'nin beklediği signing config için workspace dışında (`%LOCALAPPDATA%/Temp`) throwaway test keystore kullanıldı. Not: packaging worker'ı varsayılan 4 GB heap'te `OutOfMemoryError` verir; `-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=1536m` ile çözüldü (tracked dosyalar değişmedi).
@@ -342,15 +362,18 @@ Yanlış hazırlanmış bir dosya başta offsetli veya zaman içinde drift ediyo
 
 ### Cihaz / gerçek medya doğrulaması
 
-- NOT TESTED — Yalnız video playback.
-- NOT TESTED — Debrid MKV ve embedded English audio.
-- NOT TESTED — Birden fazla external audio'nun menüde görünmesi ve gerçek ses vermesi.
+- PASS — Türkçe dublaj track'i menüde göründü ve gerçek ses verdi (cihaz testi, test.local.audio addon + yerel server, M4A progressive).
+- PASS — External audio seçiliyken ileri/geri seek: ses dosyası doğru bayt ofisine atlıyor (`movie-tr.m4a pos=...` log'u ile doğrulandı).
+- PASS — Late-arrival: `?delay=12` addon ile film başladıktan sonra gelen track listesi oynatma bozulmadan menüye eklendi.
+- NOT TESTED — Yalnız video playback (external audio tamamen devre dışıyken A/B karşılaştırması).
+- NOT TESTED — Debrid MKV ve embedded English audio (upstream kaynakla uçtan uca).
 - NOT TESTED — Embedded/external arasında tekrar tekrar geçiş.
-- NOT TESTED — Pause/resume, ileri/geri seek ve app exit/resume.
-- NOT TESTED — Embedded subtitle, addon subtitle ve local/corrected SRT geçişleri.
-- NOT TESTED — External server bağlantısı oynatma sırasında kesildiğinde gerçek cihaz fallback'i.
+- NOT TESTED — Pause/resume ve app exit/resume (seek testleri kısmen yapıldı; exit/resume ayrıca doğrulanmadı).
+- NOT TESTED — Embedded subtitle, addon subtitle ve local/corrected SRT geçişleri (external audio aktifken kombinasyon halinde).
+- NOT TESTED — External server bağlantısı oynatma sırasında kesildiğinde gerçek cihaz fallback'i (terminal fallback bir kez gözlemlendi: `InvalidResponseCodeException` sonrası video devam etti).
 - NOT TESTED — Duration/seekbar ve Trakt scrobble/progress uçtan uca.
 - NOT TESTED — HDR ve Dolby Vision içeriklerinin cihaz üzerindeki video output'u.
+- NOT TESTED — Subtitle addon'una 5 dk gecikmeli cevap (yalnız audio hattı cihazda doğrulandı).
 
 Bu maddeler emulator/Android TV cihazı ve uygun fixture medya/server ile release öncesi çalıştırılmalıdır. Otomatik testler mimari kontratları doğrular; gerçek decoder, ağ ve A/V çıktısının yerine geçmez.
 
@@ -423,12 +446,15 @@ MEDIUM:
 - `ExternalAudioAddonSession.kt` ve `PlayerRuntimeControllerExternalAudio.kt`: özellik fork'una ait, ancak controller çağrı imzaları değişirse uyarlanmalıdır.
 - `PlayerNavigationArgs.kt` ve `NuvioNavHost.kt`: navigation yapısı değişirse.
 - `PlayerViewModel.kt`: constructor injection sırası değişirse tek satırlık uyarlama.
-- `NetworkModule.kt`: upstream log interceptor'ı değiştirirse `sanitizeHttpLogMessage` bağlantısı yeniden kurulmalıdır.
+- `NetworkModule.kt`: upstream log interceptor'ı değiştirirse `sanitizeHttpLogMessage` bağlantısı yeniden kurulmalıdır; ayrıca `@Named("audioAddon")`/`@Named("subtitleAddon")` client zincirleri upstream Retrofit sağlayıcıları değişirse gözden geçirilmelidir (nitelikli binding'in kaybolması uzun pencereleri sessizce devre dışı bırakır).
+- `ExternalAudioRepositoryImpl.kt` ve `SubtitleRepositoryImpl.kt`: constructor injection sırası/nitelikleri upstream refactorlarında değişirse `@param:Named(...)` niteleyicileri korunmalıdır.
+- `SubtitleRepositoryImpl.kt`: upstream subtitle fetch akışı değişirse 300 sn pencere + dedike client kablolaması yeniden uygulanmalıdır; seçim/kalıcılık mantığı fork'a aittir, çakışma bekleme.
+- `StreamScreenViewModel.kt`: harici oynatıcı altyazı yolu upstream'de değişirse 20 sn `withTimeoutOrNull` sarmalayıcısı korunmalıdır.
 - `PlayerUiState.kt`: track UI modeli değişirse.
 
 LOW:
 
-- Yeni external model/helper/test dosyaları (`ExternalAudioMapper.kt`, `ExternalAudioRepositoryImpl.kt`, DTO/repository arayüzleri, `ExternalAudioAddonSession.kt`) ve bu doküman; upstream ile aynı dosya adına gelmediği sürece.
+- Yeni external model/helper/test dosyaları (`ExternalAudioMapper.kt`, `ExternalAudioRepositoryImpl.kt`, DTO/repository arayüzleri, `ExternalAudioAddonSession.kt`, `ExternalAudioAddons.kt`, `SubtitleAddons.kt`) ve bu doküman; upstream ile aynı dosya adına gelmediği sürece.
 
 Conflict çözümünde korunması gereken invariant'lar: video child 0, subtitle configuration listesi korunmuş, audio delay birleşimden sonra bir kez uygulanmış, external stabil ID metadata tabanlı ve source generation guard aktif.
 
@@ -459,6 +485,20 @@ Late-arrival external audio menüde sonradan görünmüyor:
 - İlk oynatılabilir kareden önce gelen sonuçlar bilinçli olarak bekletilir; kare açıldıktan sonra uygulanır (`External audio sources recomposed ...` log'unu arayın).
 - Addon manifestinde `audio` resource'u ve type/idPrefix eşleşmesini doğrulayın; discovery boşsa video-only açılır, bu bir crash değil.
 - Aynı content için yeni generation açıldıysa (episode/stream değişimi) eski token'ın sonuçları bilinçli olarak yok sayılır.
+
+Gecikmeli addon 5 dakikadan uzun sürerse:
+
+- Addon-başı bekleme penceresi 300 saniyedir (`ExternalAudioAddons.PER_ADDON_TIMEOUT_MS`); bunu aşan cevap sessizce düşer ve o addon boş liste sayılır. Daha uzun sync süreleri için sabit + `NetworkModule` read timeout'u birlikte artırılmalıdır.
+- Sunucu log'unda isteğin hiç gelmemesi DNS/LAN/duvar sorunudur; gelip cevapsız kalması normal gecikmedir.
+
+Ses/altyazı addon'u her zaman anında cevap veriyorsa ama track hiç düşmüyorsa:
+
+- Nadir durum: injection noktasındaki `@Named("audioAddon")`/`@Named("subtitleAddon")` niteleyicisi kaybolmuş olabilir; Dagger o zaman 60 sn'lik paylaşılan client'ı bağlar ve uzun pencere etkisiz kalır (sessiz bozulma). `ExternalAudioRepositoryImpl:33` ve `SubtitleRepositoryImpl:29` satırlarını kontrol edin.
+- OkHttp `SocketTimeoutException after 60000ms` log'u bu senaryonun işaretidir.
+
+Harici oynatıcıda (MX Player vb.) altyazı çok bekliyor:
+
+- Bu yol kasıtlı olarak 20 sn ile sınırlandırılmıştır (`fetchSubtitlesForExternalPlayer` içindeki `withTimeoutOrNull(20_000L)`); oynatıcı başlatmadan önce blokladığı için uzun pencereye alınmadı.
 
 Ses offsetli veya drift ediyor:
 
@@ -516,5 +556,15 @@ Audio addon / late-arrival çalışması (2026-08-25 tasarım + plan + 8 task):
 - `66d458591` — `feat(player): guard late external audio arrivals`
 - `fab1d773b` — `test(player): strengthen external audio session guards`
 - `cdbf18f91` — `feat(player): add late arriving external audio tracks`
+
+Stream-context paylaşımı + çok dakikalı late-arrival (2026-08-26):
+
+- `f06d1b7b1` — `feat(addons): opt-in stream context sharing for audio addons`
+- `c7ff9e515` — `fix(addons): harden stream context sharing per review`
+- `bd5fa157b` — `feat(addons): allow multi-minute late arrival for audio addons`
+- `ea2d9e823` — `fix(addons): qualify audio Api injection with audioAddon name`
+- `a2eacb5b9` — `refactor(addons): single source for audio client read timeout`
+- `20f16c2b8` — `feat(subtitles): allow multi-minute late arrival for subtitle addons`
+- `f268c6c00` — `fix(subtitles): cap external-player subtitle wait at legacy 20s`
 
 Bu küçük ve sıralı commit yapısı upstream rebase, review, cherry-pick ve gerektiğinde kontrollü rollback için korunmalıdır.
