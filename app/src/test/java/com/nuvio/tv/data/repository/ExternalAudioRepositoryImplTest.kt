@@ -144,6 +144,53 @@ class ExternalAudioRepositoryImplTest {
     }
 
     @Test
+    fun `stream context normalizes degenerate base queries without double question mark`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+
+        // Case 1: flag-style query with no '=' (e.g. ".../config?debug")
+        val repositoryFlagQuery = repository(api, addon(baseUrl = "https://addon.example/config?debug"))
+        repositoryFlagQuery.getExternalAudioTracks(
+            type = "movie",
+            videoId = "tt15239678",
+            streamContext = ExternalAudioStreamContext(streamUrl = "https://debrid.example/f.mkv")
+        )
+
+        // Case 2: trailing bare '?' in the addon base URL
+        val repositoryBareQuestion = repository(api, addon(baseUrl = "https://addon.example/config?"))
+        repositoryBareQuestion.getExternalAudioTracks(
+            type = "series",
+            videoId = "tt15239678:1:1",
+            streamContext = ExternalAudioStreamContext(streamUrl = "https://debrid.example/f.mkv")
+        )
+
+        val urls = mutableListOf<String>()
+        coVerify(exactly = 2) { api.getExternalAudios(capture(urls)) }
+        assertTrue(urls[0].contains("/audio/movie/tt15239678.json?debug&streamUrl=https%3A%2F%2Fdebrid.example%2Ff.mkv"))
+        assertFalse(urls[0].contains("??"))
+        assertTrue(urls[1].contains("/audio/series/tt15239678%3A1%3A1.json?streamUrl=https%3A%2F%2Fdebrid.example%2Ff.mkv"))
+        assertFalse(urls[1].contains("??"))
+    }
+
+    @Test
+    fun `stream context encodes non-ascii filenames as utf-8 percent escapes`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+        val repository = repository(api, addon())
+
+        repository.getExternalAudioTracks(
+            type = "movie",
+            videoId = "tt15239678",
+            streamContext = ExternalAudioStreamContext(
+                filename = "Film Adı 2026 (1080p).mkv"
+            )
+        )
+
+        val url = slot<String>()
+        coVerify(exactly = 1) { api.getExternalAudios(capture(url)) }
+        val captured = url.captured
+        assertTrue(captured.contains("filename=Film%20Ad%C4%B1%202026%20%281080p%29.mkv"))
+    }
+
+    @Test
     fun `stream context skips blank optional fields`() = runTest {
         val api = audioApi(audioResponse("track-a", "Audio A"))
         val repository = repository(api, addon())

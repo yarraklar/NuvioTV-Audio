@@ -127,9 +127,16 @@ class ExternalAudioRepositoryImpl @Inject constructor(
         } else {
             baseUrl.trimEnd('/')
         }
-        val baseQuery = if (queryStart >= 0) baseUrl.substring(queryStart) else ""
-        val contextQuery = buildStreamContextQuery(streamContext, baseQuery)
-        return "$basePath/audio/${encodePathSegment(type)}/${encodePathSegment(videoId)}.json$baseQuery$contextQuery"
+        val baseQuery = if (queryStart >= 0) baseUrl.substring(queryStart).trim() else ""
+        // Normalize degenerate addon base queries ("?debug" keeps its flag text,
+        // a trailing bare "?" is dropped) so the appended context params always
+        // produce a well-formed URL with exactly one '?'.
+        val normalizedBaseQuery = when {
+            baseQuery.length > 1 -> baseQuery
+            else -> ""
+        }
+        val contextQuery = buildStreamContextQuery(streamContext, normalizedBaseQuery)
+        return "$basePath/audio/${encodePathSegment(type)}/${encodePathSegment(videoId)}.json$normalizedBaseQuery$contextQuery"
     }
 
     /**
@@ -149,7 +156,10 @@ class ExternalAudioRepositoryImpl @Inject constructor(
         context.videoSizeBytes?.let { params += "videoSize=$it" }
         context.videoHash?.takeIf(String::isNotBlank)?.let { params += "videoHash=${encodePathSegment(it)}" }
         if (params.isEmpty()) return ""
-        val separator = if (baseQuery.contains('=')) "&" else "?"
+        // Any surviving base-query text (flag-style "?debug" included) means we are
+        // already inside the query string, so further params always join with '&'.
+        val effectiveBase = baseQuery.trim().trimEnd('?')
+        val separator = if (effectiveBase.isEmpty()) "?" else "&"
         return "$separator${params.joinToString("&")}"
     }
 

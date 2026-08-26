@@ -79,9 +79,18 @@ internal fun PlayerRuntimeController.startExternalAudioAddonQuery() {
     externalAudioAddonJob?.cancel()
     externalAudioAddonJob = scope.launch {
         try {
-            val shareContext = runCatching {
+            val shareContext = try {
                 playerSettingsDataStore.playerSettings.first().audioAddonShareStreamContextEnabled
-            }.getOrDefault(false)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(
+                    EXTERNAL_AUDIO_LOG_TAG,
+                    "Failed to read audio-addon share setting; defaulting to not sharing",
+                    error
+                )
+                false
+            }
             val context = if (shareContext) currentExternalAudioStreamContext() else null
             val finalTracks = externalAudioRepository.getExternalAudioTracks(
                 type = identity.type,

@@ -211,7 +211,28 @@ Dizi örneği (Nuvio'nun subtitle/stream addonlarında kullandığı canonical s
 GET http://192.168.1.50:5050/audio/series/tt1234567:1:3.json
 ```
 
-Type ve video ID ayrı path segmentleri olarak encode edilir (`URLEncoder`, `+`→`%20`); addon base path'i ve mevcut query string'i korunur. Repository kontratına selected stream URL, playback header, debrid URL/token, auth header, video hash veya filename verilmez. Addon response'u `audios` listesi içeren bir JSON nesnesidir.
+Type ve video ID ayrı path segmentleri olarak encode edilir (`URLEncoder`, `+`→`%20`); addon base path'i ve mevcut query string'i korunur. Varsayılan olarak repository kontratına selected stream URL, playback header, debrid URL/token, auth header, video hash veya filename verilmez. Addon response'u `audios` listesi içeren bir JSON nesnesidir.
+
+#### Opsiyonel stream context paylaşımı (opt-in, default KAPALI)
+
+Kullanıcı **Ayarlar → Oynatma → Ses → "Ses eklentileriyle akış bilgisini paylaş"** anahtarını açarsa (DataStore key: `audio_addon_share_stream_context_enabled`, default `false`), audio addon discovery isteğine seçili playback akışını tanımlayan dört opsiyonel query parametresi eklenir. Bu parametreler **yalnızca** `audio` resource isteklerine eklenir; stream/subtitle/meta addon çağrıları ve diğer hiçbir istek etkilenmez. Header/Authorization yapısal olarak iletilemez (`ExternalAudioStreamContext` modelinde bu alanlar yoktur).
+
+```text
+GET {addon}/audio/movie/tt15239678.json?token=addon-token
+    &streamUrl=<percent-encoded secili stream URL>
+    &filename=<percent-encoded dosya adi>
+    &videoSize=<bayt, Long.toString>
+    &videoHash=<varsa hash>
+```
+
+Kurallar:
+- Boş/atanmış alanlar atlanır; dört alan da boşsa hiçbir parametre eklenmez.
+- Tüm değerler `URLEncoder`(UTF-8, `+`→`%20`) ile encode edilir; addon'un kendi query'si (`?token=...`, flag-style `?debug` dahil) aynen korunur; sonda çıplak `?` normalize edilir.
+- Ayar okunamazsa fail-closed davranılır: context gönderilmez, legacy istek yapılır.
+- Toggle playback sırasında değiştirilirse etkisi bir sonraki audio sorgusunda görülür.
+- Güvenlik notu: opt-in açıkken signed debrid URL'si audio addon'a gider — yalnızca kendi kontrolündeki addon'lar için aç. OkHttp BASIC log'ları `sanitizeHttpLogMessage` ile kırmızıya çekilir; Sentry breadcrumb'ları query olmadan host+path tutar.
+
+Server tarafında okuma örneği (Flask): `flask.request.args.get('streamUrl')`.
 
 ### Effective stabil ID
 
