@@ -28,8 +28,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 class ExternalAudioRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val api: AddonApi,
-    private val addonRepository: AddonRepository
+    private val addonRepository: AddonRepository,
+    private val audioApi: AddonApi
 ) : ExternalAudioRepository {
 
     override suspend fun getExternalAudioTracks(
@@ -54,7 +54,7 @@ class ExternalAudioRepositoryImpl @Inject constructor(
             addons.mapIndexed { index, addon ->
                 async {
                     val tracks = try {
-                        withTimeoutOrNull(PER_ADDON_TIMEOUT_MS) {
+                        withTimeoutOrNull(ExternalAudioAddons.PER_ADDON_TIMEOUT_MS) {
                             fetchAddonTracks(addon, requestType, videoId, streamContext)
                         }.orEmpty()
                     } catch (e: CancellationException) {
@@ -92,7 +92,7 @@ class ExternalAudioRepositoryImpl @Inject constructor(
         streamContext: ExternalAudioStreamContext?
     ): List<ExternalAudioTrack> {
         val endpoint = buildEndpoint(addon.baseUrl, requestType, videoId, streamContext)
-        return when (val result = safeApiCall(context) { api.getExternalAudios(endpoint) }) {
+        return when (val result = safeApiCall(context) { audioApi.getExternalAudios(endpoint) }) {
             is NetworkResult.Success -> result.data.toExternalAudioTracks(addon.id)
             is NetworkResult.Error,
             NetworkResult.Loading -> emptyList()
@@ -172,6 +172,5 @@ class ExternalAudioRepositoryImpl @Inject constructor(
     private companion object {
         const val AUDIO_RESOURCE = "audio"
         const val INSTALLED_ADDONS_WAIT_MS = 750L
-        const val PER_ADDON_TIMEOUT_MS = 20_000L
     }
 }

@@ -537,7 +537,7 @@ class ExternalAudioRepositoryImplTest {
         val addonRepository = mockk<AddonRepository>(relaxed = true) {
             every { getInstalledAddons() } returns installedAddons
         }
-        return ExternalAudioRepositoryImpl(context, api, addonRepository)
+        return ExternalAudioRepositoryImpl(context, addonRepository, api)
     }
 
     private fun audioApi(response: ExternalAudioResponseDto): AddonApi = mockk<AddonApi>().also { api ->

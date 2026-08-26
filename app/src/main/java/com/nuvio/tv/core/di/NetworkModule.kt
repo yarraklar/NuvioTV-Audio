@@ -320,6 +320,39 @@ object NetworkModule {
     fun provideAddonApi(retrofit: Retrofit): AddonApi =
         retrofit.create(AddonApi::class.java)
 
+    /**
+     * Dedicated long-read-timeout client for the audio-addon pipeline. Real
+     * sync servers may take minutes to prepare a corrected track; the video
+     * keeps playing while this waits, so a generous read timeout is safe here.
+     * Must stay >= ExternalAudioAddons.PER_ADDON_TIMEOUT_MS.
+     */
+    @Provides
+    @Singleton
+    @Named("audioAddon")
+    fun provideAudioAddonOkHttpClient(okHttpClient: OkHttpClient): OkHttpClient =
+        okHttpClient.newBuilder()
+            .readTimeout(330, TimeUnit.SECONDS)
+            .build()
+
+    @Provides
+    @Singleton
+    @Named("audioAddon")
+    fun provideAudioAddonRetrofit(
+        @Named("audioAddon") okHttpClient: OkHttpClient,
+        moshi: Moshi
+    ): Retrofit =
+        Retrofit.Builder()
+            .baseUrl("https://placeholder.nuvio.tv/")
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+
+    @Provides
+    @Singleton
+    @Named("audioAddon")
+    fun provideAudioAddonApi(@Named("audioAddon") retrofit: Retrofit): AddonApi =
+        retrofit.create(AddonApi::class.java)
+
     @Provides
     @Singleton
     @Named("torbox")
