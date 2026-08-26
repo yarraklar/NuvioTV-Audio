@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
 import javax.inject.Inject
+import javax.inject.Named
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -29,7 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class ExternalAudioRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val addonRepository: AddonRepository,
-    private val audioApi: AddonApi
+    @param:Named("audioAddon") private val audioApi: AddonApi
 ) : ExternalAudioRepository {
 
     override suspend fun getExternalAudioTracks(
