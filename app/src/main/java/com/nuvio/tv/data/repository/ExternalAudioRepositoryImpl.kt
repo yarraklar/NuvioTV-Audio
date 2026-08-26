@@ -35,7 +35,8 @@ class ExternalAudioRepositoryImpl @Inject constructor(
     override suspend fun getExternalAudioTracks(
         type: String,
         videoId: String,
-        onTracksEmitted: ((List<ExternalAudioTrack>) -> Unit)?
+        onTracksEmitted: ((List<ExternalAudioTrack>) -> Unit)?,
+        streamContext: ExternalAudioStreamContext?
     ): List<ExternalAudioTrack> = withContext(Dispatchers.IO) {
         val requestType = canonicalType(type)
         val addons = try {
@@ -54,7 +55,7 @@ class ExternalAudioRepositoryImpl @Inject constructor(
                 async {
                     val tracks = try {
                         withTimeoutOrNull(PER_ADDON_TIMEOUT_MS) {
-                            fetchAddonTracks(addon, requestType, videoId)
+                            fetchAddonTracks(addon, requestType, videoId, streamContext)
                         }.orEmpty()
                     } catch (e: CancellationException) {
                         throw e
@@ -87,9 +88,10 @@ class ExternalAudioRepositoryImpl @Inject constructor(
     private suspend fun fetchAddonTracks(
         addon: Addon,
         requestType: String,
-        videoId: String
+        videoId: String,
+        streamContext: ExternalAudioStreamContext?
     ): List<ExternalAudioTrack> {
-        val endpoint = buildEndpoint(addon.baseUrl, requestType, videoId)
+        val endpoint = buildEndpoint(addon.baseUrl, requestType, videoId, streamContext)
         return when (val result = safeApiCall(context) { api.getExternalAudios(endpoint) }) {
             is NetworkResult.Success -> result.data.toExternalAudioTracks(addon.id)
             is NetworkResult.Error,
@@ -113,7 +115,12 @@ class ExternalAudioRepositoryImpl @Inject constructor(
             prefixes == null || prefixes.any(videoId::startsWith)
         }
 
-    private fun buildEndpoint(baseUrl: String, type: String, videoId: String): String {
+    private fun buildEndpoint(
+        baseUrl: String,
+        type: String,
+        videoId: String,
+        streamContext: ExternalAudioStreamContext? = null
+    ): String {
         val queryStart = baseUrl.indexOf('?')
         val basePath = if (queryStart >= 0) {
             baseUrl.substring(0, queryStart).trimEnd('/')
@@ -121,7 +128,29 @@ class ExternalAudioRepositoryImpl @Inject constructor(
             baseUrl.trimEnd('/')
         }
         val baseQuery = if (queryStart >= 0) baseUrl.substring(queryStart) else ""
-        return "$basePath/audio/${encodePathSegment(type)}/${encodePathSegment(videoId)}.json$baseQuery"
+        val contextQuery = buildStreamContextQuery(streamContext, baseQuery)
+        return "$basePath/audio/${encodePathSegment(type)}/${encodePathSegment(videoId)}.json$baseQuery$contextQuery"
+    }
+
+    /**
+     * Builds the optional `streamUrl/filename/videoSize/videoHash` query suffix.
+     * The addon's own base query (if any) is always emitted first so the
+     * context params are appended with a correct separator. Blank/absent
+     * fields are skipped entirely; an empty result adds nothing.
+     */
+    private fun buildStreamContextQuery(
+        context: ExternalAudioStreamContext?,
+        baseQuery: String
+    ): String {
+        if (context == null) return ""
+        val params = mutableListOf<String>()
+        context.streamUrl?.takeIf(String::isNotBlank)?.let { params += "streamUrl=${encodePathSegment(it)}" }
+        context.filename?.takeIf(String::isNotBlank)?.let { params += "filename=${encodePathSegment(it)}" }
+        context.videoSizeBytes?.let { params += "videoSize=$it" }
+        context.videoHash?.takeIf(String::isNotBlank)?.let { params += "videoHash=${encodePathSegment(it)}" }
+        if (params.isEmpty()) return ""
+        val separator = if (baseQuery.contains('=')) "&" else "?"
+        return "$separator${params.joinToString("&")}"
     }
 
     private fun canonicalType(type: String): String =

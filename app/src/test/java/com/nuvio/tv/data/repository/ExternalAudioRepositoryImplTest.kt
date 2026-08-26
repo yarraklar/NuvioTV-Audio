@@ -78,6 +78,116 @@ class ExternalAudioRepositoryImplTest {
     }
 
     @Test
+    fun `null stream context keeps legacy endpoint unchanged`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+        val repository = repository(api, addon())
+
+        repository.getExternalAudioTracks(
+            "movie",
+            "tt15239678",
+            streamContext = null
+        )
+
+        val url = slot<String>()
+        coVerify(exactly = 1) { api.getExternalAudios(capture(url)) }
+        assertEquals(
+            "https://addon.example/audio/movie/tt15239678.json",
+            url.captured
+        )
+    }
+
+    @Test
+    fun `stream context appends encoded url filename size and hash`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+        val repository = repository(api, addon())
+
+        repository.getExternalAudioTracks(
+            type = "movie",
+            videoId = "tt15239678",
+            streamContext = ExternalAudioStreamContext(
+                streamUrl = "https://debrid.example/dl/file.mkv?X-Amz-Signature=a b/c&sig=%20x",
+                filename = "Obsession.2026.1080p.WEB-DL.mkv",
+                videoSizeBytes = 5583457485L,
+                videoHash = "abc123"
+            )
+        )
+
+        val url = slot<String>()
+        coVerify(exactly = 1) { api.getExternalAudios(capture(url)) }
+        val captured = url.captured
+        assertTrue(captured.startsWith("https://addon.example/audio/movie/tt15239678.json?"))
+        assertTrue(captured.contains("streamUrl=https%3A%2F%2Fdebrid.example%2Fdl%2Ffile.mkv%3FX-Amz-Signature%3Da%20b%2Fc%26sig%3D%2520x"))
+        assertTrue(captured.contains("filename=Obsession.2026.1080p.WEB-DL.mkv"))
+        assertTrue(captured.contains("videoSize=5583457485"))
+        assertTrue(captured.contains("videoHash=abc123"))
+    }
+
+    @Test
+    fun `stream context preserves addon base query before appended params`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+        val repository = repository(
+            api,
+            addon(baseUrl = "https://addon.example/config?token=addon-token")
+        )
+
+        repository.getExternalAudioTracks(
+            type = "movie",
+            videoId = "tt15239678",
+            streamContext = ExternalAudioStreamContext(streamUrl = "https://debrid.example/f.mkv")
+        )
+
+        val url = slot<String>()
+        coVerify(exactly = 1) { api.getExternalAudios(capture(url)) }
+        val captured = url.captured
+        assertTrue(captured.startsWith("https://addon.example/config/audio/movie/tt15239678.json?token=addon-token&"))
+        assertTrue(captured.contains("streamUrl="))
+    }
+
+    @Test
+    fun `stream context skips blank optional fields`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+        val repository = repository(api, addon())
+
+        repository.getExternalAudioTracks(
+            type = "movie",
+            videoId = "tt15239678",
+            streamContext = ExternalAudioStreamContext(
+                streamUrl = "https://debrid.example/f.mkv",
+                filename = "   ",
+                videoSizeBytes = null,
+                videoHash = ""
+            )
+        )
+
+        val url = slot<String>()
+        coVerify(exactly = 1) { api.getExternalAudios(capture(url)) }
+        val captured = url.captured
+        assertTrue(captured.contains("streamUrl="))
+        assertFalse(captured.contains("filename="))
+        assertFalse(captured.contains("videoSize="))
+        assertFalse(captured.contains("videoHash="))
+    }
+
+    @Test
+    fun `stream context without any populated field adds no params`() = runTest {
+        val api = audioApi(audioResponse("track-a", "Audio A"))
+        val repository = repository(api, addon())
+
+        repository.getExternalAudioTracks(
+            type = "movie",
+            videoId = "tt15239678",
+            streamContext = ExternalAudioStreamContext()
+        )
+
+        val url = slot<String>()
+        coVerify(exactly = 1) { api.getExternalAudios(capture(url)) }
+        assertEquals(
+            "https://addon.example/audio/movie/tt15239678.json",
+            url.captured
+        )
+    }
+
+    @Test
     fun `addon without audio resource is never queried`() = runTest {
         val api = audioApi(audioResponse("track-a", "Audio A"))
         val repository = repository(
@@ -291,12 +401,12 @@ class ExternalAudioRepositoryImplTest {
         val emissions = mutableListOf<List<String>>()
 
         val result = async {
-            repository.getExternalAudioTracks("series", "tt123:1:1") { tracks ->
+            repository.getExternalAudioTracks("series", "tt123:1:1", onTracksEmitted = { tracks ->
                 emissions += tracks.map(ExternalAudioTrack::id)
                 if (tracks.map(ExternalAudioTrack::id) == listOf("addon.b::track-b")) {
                     emittedB.complete(Unit)
                 }
-            }
+            })
         }
         runCurrent()
         awaitAll(enteredA, emittedB)
@@ -332,7 +442,7 @@ class ExternalAudioRepositoryImplTest {
         val emittedSizes = Collections.synchronizedList(mutableListOf<Int>())
 
         val result = async {
-            repository.getExternalAudioTracks("movie", "tt123") { tracks ->
+            repository.getExternalAudioTracks("movie", "tt123", onTracksEmitted = { tracks ->
                 if (callbackOrdinal.incrementAndGet() == 1) {
                     firstCallbackEntered.countDown()
                     releaseFirstCallback.await(5, TimeUnit.SECONDS)
@@ -340,7 +450,7 @@ class ExternalAudioRepositoryImplTest {
                     secondCallbackEntered.countDown()
                 }
                 emittedSizes += tracks.size
-            }
+            })
         }
         runCurrent()
 

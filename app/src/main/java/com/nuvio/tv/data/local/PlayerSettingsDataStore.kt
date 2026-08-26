@@ -293,6 +293,10 @@ data class PlayerSettings(
     val parallelChunkSizeKb: Int = DEFAULT_PARALLEL_CHUNK_SIZE_KB,
     val enableHttp2: Boolean = DEFAULT_ENABLE_HTTP2,
     val enableBufferLogs: Boolean = false,
+    // Share selected-stream context (URL/filename/size/hash) with installed
+    // audio addons on their discovery requests. Off by default; only ever
+    // attached to `audio` resource queries, never stream/subtitle/meta.
+    val audioAddonShareStreamContextEnabled: Boolean = false,
     val resizeMode: Int = 0,
     // Nuvio ExoPlayer Performance Mode
     val nuvioPerformanceModeEnabled: Boolean = DEFAULT_NUVIO_PERFORMANCE_MODE_ENABLED
@@ -553,6 +557,8 @@ class PlayerSettingsDataStore @Inject constructor(
     private val lastPlaybackDiagnosticsKey = stringPreferencesKey("last_playback_diagnostics_json")
 
     private val enableBufferLogsKey = booleanPreferencesKey("enable_buffer_logs")
+    private val audioAddonShareStreamContextEnabledKey =
+        booleanPreferencesKey("audio_addon_share_stream_context_enabled")
     private val resizeModeKey = intPreferencesKey("resize_mode")
 
     // Subtitle style keys
@@ -937,6 +943,7 @@ class PlayerSettingsDataStore @Inject constructor(
                     }
                 },
                 enableBufferLogs = prefs[enableBufferLogsKey] ?: false,
+                audioAddonShareStreamContextEnabled = prefs[audioAddonShareStreamContextEnabledKey] ?: false,
                 resizeMode = (prefs[resizeModeKey] ?: 0).coerceIn(0, 4),
                 enableHttp2 = prefs[enableHttp2Key] ?: PlayerSettings.DEFAULT_ENABLE_HTTP2,
                 nuvioPerformanceModeEnabled = (prefs[nuvioPerformanceModeEnabledKey] ?: PlayerSettings.DEFAULT_NUVIO_PERFORMANCE_MODE_ENABLED) &&
@@ -1183,6 +1190,12 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setEnableBufferLogs(enabled: Boolean) {
         store().edit { prefs ->
             prefs[enableBufferLogsKey] = enabled
+        }
+    }
+
+    suspend fun setAudioAddonShareStreamContextEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[audioAddonShareStreamContextEnabledKey] = enabled
         }
     }
 

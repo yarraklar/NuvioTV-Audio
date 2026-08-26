@@ -2,9 +2,11 @@ package com.nuvio.tv.ui.screens.player
 
 import android.net.Uri
 import android.util.Log
+import com.nuvio.tv.data.repository.ExternalAudioStreamContext
 import com.nuvio.tv.domain.model.ExternalAudioTrack
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -39,6 +41,19 @@ private fun PlayerRuntimeController.currentExternalAudioContentIdentity(): Exter
     return ExternalAudioContentIdentity(type, videoId)
 }
 
+/**
+ * Snapshot of the selected stream for audio-addon context sharing. Only the
+ * fields in [ExternalAudioStreamContext] leave the app; headers and auth
+ * tokens are deliberately never included.
+ */
+internal fun PlayerRuntimeController.currentExternalAudioStreamContext(): ExternalAudioStreamContext =
+    ExternalAudioStreamContext(
+        streamUrl = currentStreamUrl.takeIf(String::isNotBlank),
+        filename = currentFilename?.takeIf(String::isNotBlank),
+        videoSizeBytes = currentVideoSize?.takeIf { it > 0L },
+        videoHash = currentVideoHash?.takeIf(String::isNotBlank)
+    )
+
 internal fun PlayerRuntimeController.prepareExternalAudioAddonSession() {
     externalAudioAddonJob?.cancel()
     externalAudioAddonJob = null
@@ -64,12 +79,17 @@ internal fun PlayerRuntimeController.startExternalAudioAddonQuery() {
     externalAudioAddonJob?.cancel()
     externalAudioAddonJob = scope.launch {
         try {
+            val shareContext = runCatching {
+                playerSettingsDataStore.playerSettings.first().audioAddonShareStreamContextEnabled
+            }.getOrDefault(false)
+            val context = if (shareContext) currentExternalAudioStreamContext() else null
             val finalTracks = externalAudioRepository.getExternalAudioTracks(
                 type = identity.type,
                 videoId = identity.videoId,
                 onTracksEmitted = { tracks ->
                     acceptExternalAudioAddonTracks(token, tracks)
-                }
+                },
+                streamContext = context
             )
             acceptExternalAudioAddonTracks(token, finalTracks)
         } catch (error: CancellationException) {
