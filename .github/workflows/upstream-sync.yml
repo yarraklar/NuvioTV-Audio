@@ -1,4 +1,5 @@
 name: Prepare upstream sync PR
+run-name: Prepare upstream sync PR (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
