@@ -354,6 +354,7 @@ Bu refactor sonrası aşağıdaki doğrulamalar 2026-08-29 tarihinde bu workspac
 - PASS — `:app:compileFullDebugKotlin` (JDK 21 ile; yalnızca mevcut proje uyarıları).
 - PASS — hedefli external-audio koşusu: 11 test sınıfı, toplam 71 test, 0 failure, 0 error, 0 skipped. Sınıf yolları bu rehberdeki `com.nuvio.tv.custom.externalaudio...` package'larıyla çalıştırıldı; upstream hook testleri (`PendingAudioSelectionMatcherTest`, `NetworkLoggingSanitizationTest`, `PlayerMediaSourceFactoryTest`) mevcut yollarında kaldı.
 - PASS — `:app:assembleFullDebug`: `app/build/outputs/apk/full/debug/*.apk` altında 5 APK üretildi (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`, `universal`). Lokal doğrulamada throwaway keystore yalnız `%TEMP%` altında kullanıldı; repository'ye signing dosyası yazılmadı.
+- NOT PASS — [GitHub Actions run 33218433422](https://github.com/yarraklar/NuvioTV-Audio/actions/runs/33218433422), commit `063f6c596`: `:app:assembleFullDebug` sırasında runner shutdown/operation canceled ile yaklaşık 15 dakika sonra kesildi; APK artifact'i yüklenmedi. Log'da uygulama derleme veya signing hatası yoktur; bu sonuç CI runner altyapı kesintisidir. Lokal PASS sonucu yukarıdaki ayrı doğrulamadır.
 
 ### Önceki feature doğrulamaları
 
@@ -641,5 +642,7 @@ External-audio upstream-friendly refactor + GitHub CI (2026-08-29):
 - `a1e389e5a` — `ci: randomize temporary debug signing credentials`
 - `0befc161c` — `docs: record private fork publication`
 - `063f6c596` — `ci: make upstream sync workflow discoverable`
+- `c37a97da5` — `docs: record private fork publication hash`
+- `fa60414f0` — `docs: record workflow discovery verification [skip ci]`
 
 Bu küçük ve sıralı commit yapısı upstream rebase, review, cherry-pick ve gerektiğinde kontrollü rollback için korunmalıdır.
