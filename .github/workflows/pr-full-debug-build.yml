@@ -57,12 +57,14 @@ jobs:
 
       - name: Prepare CI signing config
         run: |
+          set -euo pipefail
+          ci_password="$(openssl rand -hex 24)"
           keytool -genkeypair \
             -v \
             -keystore "$RUNNER_TEMP/ci-debug.jks" \
-            -storepass android \
+            -storepass "$ci_password" \
             -alias androiddebugkey \
-            -keypass android \
+            -keypass "$ci_password" \
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA \
             -keysize 2048 \
@@ -72,8 +74,8 @@ jobs:
           {
             echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/ci-debug.jks"
             echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
-            echo "NUVIO_RELEASE_KEY_PASSWORD=android"
-            echo "NUVIO_RELEASE_STORE_PASSWORD=android"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=$ci_password"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=$ci_password"
           } >> "$GITHUB_ENV"
 
       - name: Build fullDebug APK
