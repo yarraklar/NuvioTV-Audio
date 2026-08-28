@@ -23,6 +23,7 @@ jobs:
   prepare-sync-pr:
     name: Prepare upstream/dev sync branch
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Check out custom branch
@@ -194,11 +195,11 @@ jobs:
         if: steps.detect.outputs.changed == 'true'
         env:
           GRADLE_OPTS: >-
-            -Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m
-            -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=2
+            -Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1024m
+            -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=1
         run: |
           set +e
-          ./gradlew :app:assembleFullDebug --stacktrace
+          ./gradlew :app:assembleFullDebug --stacktrace --no-daemon --max-workers=1
           status=$?
           if [ "${status}" -eq 0 ]; then
             echo "result=PASS" >> "${GITHUB_OUTPUT}"
