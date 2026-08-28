@@ -400,11 +400,11 @@ Bu maddeler emulator/Android TV cihazı ve uygun fixture medya/server ile releas
 Bu checkout'ta remote düzeni şu şekilde kuruludur:
 
 - `upstream` fetch URL'si: `https://github.com/NuvioMedia/NuvioTV.git` (resmi Nuvio, yalnız fetch için; push URL'si kasıtlı olarak `DISABLED`).
-- `origin`: `https://github.com/yarraklar/NuvioTV-Audio.git` (kullanıcının private custom repository'si için hedef).
+- `origin`: `https://github.com/yarraklar/NuvioTV-Audio.git` (kullanıcının private custom repository'si).
 - Custom branch: `feature/external-audio-poc`.
 - `dev` branch'i resmi `upstream/dev`'i izler; custom branch upstream'e push edilmez.
 
-2026-08-29 kontrolünde GitHub hesabı `yarraklar` olarak doğrulandı; hedef repository henüz GitHub'da oluşturulmamıştı. Bu nedenle `origin` URL'si yerel olarak hazırlandı fakat bu görevde repository'ye push yapılmadı. Repository oluşturulduktan sonra ilk push ve private görünürlük kontrolü yapılmalıdır.
+2026-08-29 kontrolünde GitHub hesabı `yarraklar` olarak doğrulandı; repository private olarak oluşturuldu ve `feature/external-audio-poc` branch'i normal push ile `origin`a gönderildi. Repository'nin default branch'i `feature/external-audio-poc` olarak ayarlandı. Başlangıç amacıyla oluşturulan `main` branch'indeki `r` commit'i local history'ye çekilmedi, custom branch ile merge edilmedi ve silinmedi.
 
 Başka bir clone'da resmi remote yanlışlıkla `origin` adıyla geldiyse, URL'yi doğruladıktan sonra bir kez:
 
