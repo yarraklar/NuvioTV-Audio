@@ -1,4 +1,4 @@
-package com.nuvio.tv.ui.screens.player
+package com.nuvio.tv.custom.externalaudio.media3
 
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.MediaSource

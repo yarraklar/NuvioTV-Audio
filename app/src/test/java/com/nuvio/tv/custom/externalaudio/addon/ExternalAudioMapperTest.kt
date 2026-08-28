@@ -1,7 +1,6 @@
-package com.nuvio.tv.data.mapper
+package com.nuvio.tv.custom.externalaudio.addon
 
-import com.nuvio.tv.data.remote.dto.ExternalAudioResponseDto
-import com.nuvio.tv.domain.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

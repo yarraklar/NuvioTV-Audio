@@ -1,7 +1,8 @@
-package com.nuvio.tv.ui.screens.player
+package com.nuvio.tv.custom.externalaudio.media3
 
 import androidx.media3.common.C
-import com.nuvio.tv.domain.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.failure.ExternalAudioLoadErrorGenerationGuard
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

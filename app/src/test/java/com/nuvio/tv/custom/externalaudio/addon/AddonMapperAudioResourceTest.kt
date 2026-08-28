@@ -1,6 +1,7 @@
-package com.nuvio.tv.data.mapper
+package com.nuvio.tv.custom.externalaudio.addon
 
 import com.nuvio.tv.data.remote.dto.AddonManifestDto
+import com.nuvio.tv.data.mapper.toDomain
 import com.nuvio.tv.domain.model.AddonResource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

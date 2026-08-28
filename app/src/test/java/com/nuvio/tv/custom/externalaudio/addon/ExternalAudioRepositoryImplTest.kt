@@ -1,12 +1,11 @@
-package com.nuvio.tv.data.repository
+package com.nuvio.tv.custom.externalaudio.addon
 
 import android.content.Context
 import com.nuvio.tv.data.remote.api.AddonApi
-import com.nuvio.tv.data.remote.dto.ExternalAudioResponseDto
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.AddonResource
 import com.nuvio.tv.domain.model.ContentType
-import com.nuvio.tv.domain.model.ExternalAudioTrack
 import com.nuvio.tv.domain.repository.AddonRepository
 import io.mockk.coEvery
 import io.mockk.coVerify

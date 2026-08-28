@@ -1,4 +1,4 @@
-package com.nuvio.tv.domain.model
+package com.nuvio.tv.custom.externalaudio.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
