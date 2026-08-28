@@ -50,7 +50,6 @@ jobs:
 
             const marker = "<!-- nuvio-full-debug-build -->";
             const runUrl = run.html_url;
-            const artifactName = `nuvio-full-debug-pr-${pr.number}`;
             let body;
 
             if (run.conclusion === "success") {
@@ -60,7 +59,7 @@ jobs:
                 run_id: run.id,
                 per_page: 100
               });
-              const artifact = artifacts.find((item) => item.name === artifactName);
+              const artifact = artifacts.find((item) => item.name.startsWith("nuvio-full-debug-"));
               const artifactUrl = artifact
                 ? `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${run.id}/artifacts/${artifact.id}`
                 : runUrl;
@@ -69,10 +68,10 @@ jobs:
                 marker,
                 "Full debug APK build completed successfully.",
                 "",
-                `Artifact: \`${artifactName}\``,
+                `Artifact: \`${artifact?.name || "not found"}\``,
                 `Download: ${artifactUrl}`,
                 "",
-                "GitHub downloads Actions artifacts as a zip. The zip contains the universal debug APK."
+                "GitHub downloads Actions artifacts as a zip. The zip contains the universal APK and ABI-specific debug APKs."
               ].join("\n");
             } else {
               body = [

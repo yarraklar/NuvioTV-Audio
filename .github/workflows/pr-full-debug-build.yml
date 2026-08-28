@@ -1,9 +1,11 @@
 name: PR Full Debug Build
 
 on:
+  push:
+    branches: [feature/external-audio-poc]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [dev]
+    branches: [dev, feature/external-audio-poc]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +19,10 @@ jobs:
   full-debug-build:
     name: Build fullDebug APK
     runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: >-
+        -Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m
+        -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=2
 
     steps:
       - name: Checkout
@@ -28,6 +34,9 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
 
       - name: Prepare local properties
         env:
@@ -72,7 +81,7 @@ jobs:
       - name: Upload fullDebug APK
         uses: actions/upload-artifact@v4
         with:
-          name: nuvio-full-debug-pr-${{ github.event.pull_request.number || github.run_number }}
-          path: app/build/outputs/apk/full/debug/app-full-universal-debug.apk
+          name: nuvio-full-debug-${{ github.sha }}
+          path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
           retention-days: 7

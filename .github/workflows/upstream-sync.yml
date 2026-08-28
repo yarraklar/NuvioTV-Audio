@@ -1,0 +1,296 @@
+name: Prepare upstream sync PR
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  CUSTOM_BRANCH: feature/external-audio-poc
+  SYNC_BRANCH: sync/upstream-dev
+  UPSTREAM_REPO: https://github.com/NuvioMedia/NuvioTV.git
+
+jobs:
+  prepare-sync-pr:
+    name: Prepare upstream/dev sync branch
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out custom branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/external-audio-poc
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Configure remotes and fetch refs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "${UPSTREAM_REPO}"
+          git fetch --no-tags --prune origin "${CUSTOM_BRANCH}"
+          git fetch --no-tags --prune upstream dev
+
+      - name: Detect upstream changes
+        id: detect
+        run: |
+          set -euo pipefail
+          custom_ref="origin/${CUSTOM_BRANCH}"
+          upstream_head="$(git rev-parse upstream/dev)"
+          previous_upstream="$(git merge-base "${custom_ref}" upstream/dev)"
+          incoming_count="$(git rev-list --count "${previous_upstream}..${upstream_head}")"
+
+          {
+            echo "### Upstream sync detection"
+            echo "- Custom branch: `${CUSTOM_BRANCH}`"
+            echo "- Previous upstream commit: `${previous_upstream}`"
+            echo "- Current upstream commit: `${upstream_head}`"
+            echo "- Incoming commit count: `${incoming_count}`"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          {
+            echo "previous=${previous_upstream}"
+            echo "new=${upstream_head}"
+            echo "count=${incoming_count}"
+          } >> "${GITHUB_OUTPUT}"
+
+          if git merge-base --is-ancestor upstream/dev "${custom_ref}"; then
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+            echo "No upstream/dev commits are missing from the custom branch." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Prepare sync branch
+        if: steps.detect.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          report_conflict() {
+            echo "Upstream sync stopped because Git reported a conflict. No automatic ours/theirs resolution was attempted." >&2
+            {
+              echo "### Upstream sync conflict"
+              echo "The sync branch was not pushed. Resolve this merge manually; custom and upstream changes were preserved."
+              echo
+              echo '```text'
+              git diff --name-only --diff-filter=U
+              echo '```'
+              echo
+              echo "Critical integration files require invariant review:"
+              git diff --name-only --diff-filter=U | grep -E '(^|/)(PlayerMediaSourceFactory\.kt|PlayerRuntimeControllerTrackSelection\.kt|PlayerRuntimeControllerTracks\.kt|Screen\.kt|PlayerRuntimeControllerInitialization\.kt|PlayerRuntimeControllerLifecycle\.kt|PlayerRuntimeControllerStreams\.kt|NetworkModule\.kt)$' || true
+            } >> "${GITHUB_STEP_SUMMARY}"
+            git merge --abort || true
+            exit 1
+          }
+
+          merge_or_stop() {
+            set +e
+            git merge --no-edit --no-ff "$1"
+            merge_status=$?
+            set -e
+            if [ "${merge_status}" -ne 0 ]; then
+              report_conflict
+            fi
+          }
+
+          if git ls-remote --exit-code --heads origin "refs/heads/${SYNC_BRANCH}" >/dev/null 2>&1; then
+            git fetch --no-tags origin "${SYNC_BRANCH}"
+            git switch --create "${SYNC_BRANCH}" --track "origin/${SYNC_BRANCH}"
+            merge_or_stop "origin/${CUSTOM_BRANCH}"
+          else
+            git switch --create "${SYNC_BRANCH}" "origin/${CUSTOM_BRANCH}"
+          fi
+
+          merge_or_stop upstream/dev
+          git push --set-upstream origin "${SYNC_BRANCH}"
+
+      - name: Prepare local properties
+        if: steps.detect.outputs.changed == 'true'
+        env:
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+          LOCAL_DEV_PROPERTIES_BASE64: ${{ secrets.LOCAL_DEV_PROPERTIES_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${LOCAL_PROPERTIES_BASE64}" ]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+
+          if [ -n "${LOCAL_DEV_PROPERTIES_BASE64}" ]; then
+            printf '%s' "${LOCAL_DEV_PROPERTIES_BASE64}" | base64 --decode > local.dev.properties
+          else
+            touch local.dev.properties
+          fi
+
+      - name: Prepare temporary CI signing config
+        if: steps.detect.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          keytool -genkeypair \
+            -v \
+            -keystore "${RUNNER_TEMP}/ci-debug.jks" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -noprompt
+
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=${RUNNER_TEMP}/ci-debug.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=android"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=android"
+          } >> "${GITHUB_ENV}"
+
+      - name: Run targeted external-audio tests
+        id: targeted_tests
+        if: steps.detect.outputs.changed == 'true'
+        run: |
+          set +e
+          ./gradlew :app:testFullDebugUnitTest --stacktrace \
+            --tests 'com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrackJsonTest' \
+            --tests 'com.nuvio.tv.custom.externalaudio.addon.ExternalAudioMapperTest' \
+            --tests 'com.nuvio.tv.custom.externalaudio.addon.AddonMapperAudioResourceTest' \
+            --tests 'com.nuvio.tv.custom.externalaudio.addon.ExternalAudioRepositoryImplTest' \
+            --tests 'com.nuvio.tv.custom.externalaudio.media3.ExternalAudioCompositionTest' \
+            --tests 'com.nuvio.tv.custom.externalaudio.media3.ExternalAudioFormatMetadataTest' \
+            --tests 'com.nuvio.tv.ui.screens.player.PendingAudioSelectionMatcherTest' \
+            --tests 'com.nuvio.tv.custom.externalaudio.media3.ExternalAudioFailurePolicyTest' \
+            --tests 'com.nuvio.tv.custom.externalaudio.session.ExternalAudioAddonSessionTest' \
+            --tests 'com.nuvio.tv.core.di.NetworkLoggingSanitizationTest' \
+            --tests 'com.nuvio.tv.ui.screens.player.PlayerMediaSourceFactoryTest'
+          status=$?
+          if [ "${status}" -eq 0 ]; then
+            echo "result=PASS" >> "${GITHUB_OUTPUT}"
+          else
+            echo "result=FAIL" >> "${GITHUB_OUTPUT}"
+          fi
+          exit 0
+
+      - name: Build fullDebug APK
+        id: full_debug_build
+        if: steps.detect.outputs.changed == 'true'
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m
+            -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=2
+        run: |
+          set +e
+          ./gradlew :app:assembleFullDebug --stacktrace
+          status=$?
+          if [ "${status}" -eq 0 ]; then
+            echo "result=PASS" >> "${GITHUB_OUTPUT}"
+          else
+            echo "result=FAIL" >> "${GITHUB_OUTPUT}"
+          fi
+          exit 0
+
+      - name: Upload sync-branch APKs
+        if: steps.detect.outputs.changed == 'true' && steps.full_debug_build.outputs.result == 'PASS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuvio-upstream-sync-full-debug-${{ github.run_id }}
+          path: app/build/outputs/apk/full/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create or update sync PR
+        if: steps.detect.outputs.changed == 'true'
+        uses: actions/github-script@v7
+        env:
+          CUSTOM_BRANCH: ${{ env.CUSTOM_BRANCH }}
+          SYNC_BRANCH: ${{ env.SYNC_BRANCH }}
+          PREVIOUS_UPSTREAM: ${{ steps.detect.outputs.previous }}
+          NEW_UPSTREAM: ${{ steps.detect.outputs.new }}
+          INCOMING_COUNT: ${{ steps.detect.outputs.count }}
+          BUILD_RESULT: ${{ steps.full_debug_build.outputs.result }}
+          TARGETED_TEST_RESULT: ${{ steps.targeted_tests.outputs.result }}
+        with:
+          script: |
+            const marker = "<!-- nuvio-upstream-sync -->";
+            const head = `${context.repo.owner}:${process.env.SYNC_BRANCH}`;
+            const base = process.env.CUSTOM_BRANCH;
+            const body = [
+              marker,
+              "## Upstream sync preflight",
+              "",
+              `- Previous upstream commit: \`${process.env.PREVIOUS_UPSTREAM}\``,
+              `- New upstream commit: \`${process.env.NEW_UPSTREAM}\``,
+              `- Incoming commit count: \`${process.env.INCOMING_COUNT}\``,
+              `- Android build: **${process.env.BUILD_RESULT || "NOT RUN"}**`,
+              `- External-audio targeted tests: **${process.env.TARGETED_TEST_RESULT || "NOT RUN"}**`,
+              "- Merge conflicts: none detected by the sync job",
+              "- Manual Android TV/device test is still required",
+              "",
+              "## Review checklist",
+              "",
+              "- [ ] Video master timeline is preserved",
+              "- [ ] External audio menu works",
+              "- [ ] Embedded audio works",
+              "- [ ] External/embedded switching works",
+              "- [ ] Seek works",
+              "- [ ] Subtitle reload does not remove external audio",
+              "- [ ] Late-arrival track works",
+              "- [ ] Terminal external-audio failure does not break video playback",
+              "- [ ] No HDR/Dolby Vision regression",
+              "- [ ] Trakt/resume timeline behavior is unchanged",
+              "",
+              "This PR was prepared on a separate sync branch. The custom branch is not changed directly by this workflow."
+            ].join("\n");
+
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: "open",
+              head,
+              base,
+              per_page: 100
+            });
+            const existing = pulls.find((pull) => pull.body?.includes(marker));
+
+            if (existing) {
+              await github.rest.pulls.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: existing.number,
+                title: "sync: prepare upstream/dev update",
+                body
+              });
+              core.info(`Updated sync PR #${existing.number}.`);
+            } else {
+              const created = await github.rest.pulls.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                head,
+                base,
+                title: "sync: prepare upstream/dev update",
+                body
+              });
+              core.info(`Created sync PR #${created.data.number}.`);
+            }
+
+      - name: Fail if sync preflight failed
+        if: steps.detect.outputs.changed == 'true' && (steps.targeted_tests.outputs.result != 'PASS' || steps.full_debug_build.outputs.result != 'PASS')
+        run: |
+          echo "The sync PR was prepared, but its targeted tests or APK build failed." >&2
+          exit 1
