@@ -1,7 +1,6 @@
-package com.nuvio.tv.domain.repository
+package com.nuvio.tv.custom.externalaudio.addon
 
-import com.nuvio.tv.data.repository.ExternalAudioStreamContext
-import com.nuvio.tv.domain.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
 
 interface ExternalAudioRepository {
     suspend fun getExternalAudioTracks(

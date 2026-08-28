@@ -1,8 +1,8 @@
 package com.nuvio.tv.ui.screens.player
 
 import androidx.lifecycle.SavedStateHandle
-import com.nuvio.tv.domain.model.ExternalAudioTrack
-import com.nuvio.tv.domain.model.decodeExternalAudioTracks
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.model.decodeExternalAudioTracks
 import org.json.JSONArray
 import java.net.URLDecoder
 

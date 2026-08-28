@@ -5,6 +5,9 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import com.nuvio.tv.custom.externalaudio.integration.activeExternalAudioTracks
+import com.nuvio.tv.custom.externalaudio.integration.nextExternalAudioLoadErrorHandler
+import com.nuvio.tv.custom.externalaudio.media3.externalAudioTrackId
 import com.nuvio.tv.domain.model.Subtitle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update

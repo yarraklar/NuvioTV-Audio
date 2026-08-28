@@ -44,7 +44,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.diagnostics.SentryNetworkBreadcrumbInterceptor
-import com.nuvio.tv.data.repository.ExternalAudioAddons
+import com.nuvio.tv.custom.externalaudio.addon.ExternalAudioAddons
 import com.nuvio.tv.data.repository.SubtitleAddons
 import java.io.File
 import java.security.SecureRandom

@@ -1,4 +1,4 @@
-package com.nuvio.tv.data.repository
+package com.nuvio.tv.custom.externalaudio.addon
 
 /**
  * Tuning constants for the external-audio addon pipeline.

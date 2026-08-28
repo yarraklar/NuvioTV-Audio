@@ -7,6 +7,9 @@ import androidx.media3.common.util.UnstableApi
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
+import com.nuvio.tv.custom.externalaudio.integration.activeExternalAudioTracks
+import com.nuvio.tv.custom.externalaudio.integration.nextExternalAudioLoadErrorHandler
+import com.nuvio.tv.custom.externalaudio.integration.resetExternalAudioForStream
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.data.local.StreamAutoPlaySource
@@ -584,8 +587,7 @@ private fun PlayerRuntimeController.applySelectedStreamState(
         filename = currentFilename,
         responseHeaders = currentStreamResponseHeaders
     )
-    currentExternalAudioTracks = emptyList()
-    failedExternalAudioTrackIds.clear()
+    resetExternalAudioForStream()
     parsingErrorProbeAttempted = false
     applyStreamMetadata(stream)
 }

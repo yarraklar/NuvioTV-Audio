@@ -2,7 +2,7 @@ package com.nuvio.tv.data.remote.api
 
 import com.nuvio.tv.data.remote.dto.AddonManifestDto
 import com.nuvio.tv.data.remote.dto.CatalogResponseDto
-import com.nuvio.tv.data.remote.dto.ExternalAudioResponseDto
+import com.nuvio.tv.custom.externalaudio.addon.ExternalAudioResponseDto
 import com.nuvio.tv.data.remote.dto.MetaResponseDto
 import com.nuvio.tv.data.remote.dto.StreamResponseDto
 import com.nuvio.tv.data.remote.dto.SubtitleResponseDto

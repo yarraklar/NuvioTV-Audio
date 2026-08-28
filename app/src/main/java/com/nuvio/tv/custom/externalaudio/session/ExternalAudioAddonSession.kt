@@ -1,6 +1,6 @@
-package com.nuvio.tv.ui.screens.player
+package com.nuvio.tv.custom.externalaudio.session
 
-import com.nuvio.tv.domain.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
 
 internal data class ExternalAudioContentIdentity(
     val type: String,

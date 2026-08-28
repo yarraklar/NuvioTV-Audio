@@ -2,8 +2,6 @@ package com.nuvio.tv.ui.screens.player
 
 import android.content.Context
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -15,11 +13,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.source.LoadEventInfo
-import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.MediaSourceEventListener
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -27,9 +21,10 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.text.SubtitleParser
 import com.nuvio.tv.NuvioApplication
 import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.custom.externalaudio.media3.composeExternalAudioSources
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.VodCacheSizeMode
-import com.nuvio.tv.domain.model.ExternalAudioTrack
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -211,64 +206,16 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 else -> defaultFactory.createMediaSource(mediaItem)
             }
         }
-        val externalAudioSources = externalAudioTracks.map { track ->
-            buildExternalAudioMediaSource(
-                context = context,
-                track = track,
-                onLoadError = onExternalAudioLoadError
-            )
-        }
-        val composedSource = composeExternalAudioSources(videoSource, externalAudioSources)
+        val composedSource = composeExternalAudioSources(
+            context = context,
+            videoSource = videoSource,
+            externalAudioTracks = externalAudioTracks,
+            createDataSourceFactory = PlayerPlaybackNetworking::createDataSourceFactory,
+            sanitizeHeaders = ::sanitizeHeaders,
+            loadErrorHandlingPolicy = loadErrorHandlingPolicy,
+            onLoadError = onExternalAudioLoadError
+        )
         return wrapAudioDelay(mediaSource = composedSource, audioDelayUsProvider = audioDelayUsProvider)
-    }
-
-    private fun buildExternalAudioMediaSource(
-        context: Context,
-        track: ExternalAudioTrack,
-        onLoadError: ((ExternalAudioTrack, IOException) -> Unit)?
-    ): MediaSource {
-        val dataSourceFactory = PlayerPlaybackNetworking.createDataSourceFactory(
-            context,
-            sanitizeHeaders(track.headers)
-        )
-        val extractorsFactory = ExternalAudioExtractorsFactory(
-            delegate = DefaultExtractorsFactory(),
-            track = track
-        )
-        val reporter = ExternalAudioLoadErrorReporter { error ->
-            onLoadError?.invoke(track, error)
-        }
-        val externalAudioLoadErrorHandlingPolicy = ExternalAudioLoadErrorHandlingPolicy(
-            delegate = loadErrorHandlingPolicy,
-            reporter = reporter
-        )
-        // External audio is a progressive file contract (for example M4A/AAC), not HLS/DASH.
-        // Using ProgressiveMediaSource guarantees that the tagging ExtractorsFactory is applied.
-        val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
-            .setLoadErrorHandlingPolicy(externalAudioLoadErrorHandlingPolicy)
-            .createMediaSource(
-                MediaItem.Builder()
-                    .setUri(track.url)
-                    .setMediaId(track.id)
-                    .build()
-            )
-
-        mediaSource.addEventListener(
-            Handler(Looper.getMainLooper()),
-            object : MediaSourceEventListener {
-                override fun onLoadError(
-                    windowIndex: Int,
-                    mediaPeriodId: MediaSource.MediaPeriodId?,
-                    loadEventInfo: LoadEventInfo,
-                    mediaLoadData: MediaLoadData,
-                    error: IOException,
-                    wasCanceled: Boolean
-                ) {
-                    reporter.onLoadError(loadEventInfo.loadTaskId, error, wasCanceled)
-                }
-            }
-        )
-        return mediaSource
     }
 
     fun shutdown() {

@@ -1,4 +1,4 @@
-package com.nuvio.tv.domain.model
+package com.nuvio.tv.custom.externalaudio.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString

@@ -33,6 +33,11 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
+import com.nuvio.tv.custom.externalaudio.integration.activeExternalAudioTracks
+import com.nuvio.tv.custom.externalaudio.integration.markExternalAudioPlaybackReady
+import com.nuvio.tv.custom.externalaudio.integration.nextExternalAudioLoadErrorHandler
+import com.nuvio.tv.custom.externalaudio.integration.prepareExternalAudioAddonSession
+import com.nuvio.tv.custom.externalaudio.integration.startExternalAudioAddonQuery
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter

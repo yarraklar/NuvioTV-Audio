@@ -44,9 +44,9 @@ import com.nuvio.tv.data.repository.EpisodeMappingEntry
 import com.nuvio.tv.data.repository.TraktEpisodeMappingService
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.WatchProgress
-import com.nuvio.tv.domain.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.addon.ExternalAudioRepository
+import com.nuvio.tv.custom.externalaudio.integration.ExternalAudioPlayerIntegration
 import com.nuvio.tv.domain.repository.AddonRepository
-import com.nuvio.tv.domain.repository.ExternalAudioRepository
 import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.StreamRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
@@ -61,7 +61,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicLong
 
@@ -184,20 +183,12 @@ class PlayerRuntimeController(
     internal val rememberedAudioName: String? = navigationArgs.rememberedAudioName
     internal val cloudSessionToken: String? = navigationArgs.cloudSessionToken
     internal val mediaSourceFactory = PlayerMediaSourceFactory(context.applicationContext)
-    internal var currentExternalAudioTracks: List<ExternalAudioTrack> = navigationArgs.externalAudioTracks
-    internal val failedExternalAudioTrackIds = mutableSetOf<String>()
-    internal val externalAudioLoadErrorGuard = ExternalAudioLoadErrorGenerationGuard()
-    internal val externalAudioAddonSession = ExternalAudioAddonSession()
-    internal var externalAudioAddonToken: ExternalAudioAddonSession.Token? = null
-    internal var externalAudioAddonJob: Job? = null
-    internal val externalAudioRecompositionMutex = Mutex()
-    internal val navigationExternalAudioTracks = navigationArgs.externalAudioTracks
-    internal val navigationExternalAudioIdentity = canonicalExternalAudioType(navigationArgs.contentType)
-        ?.let { type ->
-            navigationArgs.videoId
-                ?.takeIf(String::isNotBlank)
-                ?.let { videoId -> ExternalAudioContentIdentity(type, videoId) }
-        }
+    internal val externalAudioIntegration = ExternalAudioPlayerIntegration(
+        controller = this,
+        navigationAudioTracks = navigationArgs.externalAudioTracks,
+        navigationContentType = navigationArgs.contentType,
+        navigationVideoId = navigationArgs.videoId
+    )
 
     internal var currentVideoHash: String? = navigationArgs.videoHash
     internal var currentVideoSize: Long? = navigationArgs.videoSize

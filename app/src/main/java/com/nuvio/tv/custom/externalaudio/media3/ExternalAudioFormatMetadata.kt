@@ -1,10 +1,10 @@
-package com.nuvio.tv.ui.screens.player
+package com.nuvio.tv.custom.externalaudio.media3
 
 import androidx.media3.common.Format
 import androidx.media3.common.Label
 import androidx.media3.common.Metadata
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
-import com.nuvio.tv.domain.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
 
 internal const val EXTERNAL_AUDIO_ID_METADATA_KEY = "NUVIO_EXTERNAL_AUDIO_ID"
 

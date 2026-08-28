@@ -9,11 +9,7 @@ internal fun PlayerRuntimeController.releasePlayer() {
 }
 
 internal fun PlayerRuntimeController.releasePlayer(flushPlaybackState: Boolean) {
-    externalAudioAddonJob?.cancel()
-    externalAudioAddonJob = null
-    externalAudioAddonSession.invalidate()
-    externalAudioAddonToken = null
-    externalAudioLoadErrorGuard.invalidate()
+    externalAudioIntegration.release()
     logScrobbleDiagnostic("release_player", "flushPlaybackState=$flushPlaybackState")
     isReleasingPlayer = true
     com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false

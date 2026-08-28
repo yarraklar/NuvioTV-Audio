@@ -1,8 +1,8 @@
 package com.nuvio.tv.ui.navigation
 
 import android.os.SystemClock
-import com.nuvio.tv.domain.model.ExternalAudioTrack
-import com.nuvio.tv.domain.model.encodeExternalAudioTracks
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.model.encodeExternalAudioTracks
 import java.net.URLEncoder
 
 sealed class Screen(val route: String) {

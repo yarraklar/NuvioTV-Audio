@@ -1,4 +1,4 @@
-package com.nuvio.tv.data.repository
+package com.nuvio.tv.custom.externalaudio.addon
 
 /**
  * Optional playback-context payload attached to audio addon queries when the

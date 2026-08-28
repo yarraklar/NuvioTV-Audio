@@ -1,7 +1,6 @@
-package com.nuvio.tv.data.mapper
+package com.nuvio.tv.custom.externalaudio.addon
 
-import com.nuvio.tv.data.remote.dto.ExternalAudioResponseDto
-import com.nuvio.tv.domain.model.ExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrack
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8

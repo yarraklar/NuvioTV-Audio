@@ -10,6 +10,9 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.Util
 import androidx.media3.common.util.UnstableApi
 import com.nuvio.tv.core.player.FrameRateUtils
+import com.nuvio.tv.custom.externalaudio.integration.activeExternalAudioTracks
+import com.nuvio.tv.custom.externalaudio.integration.findExternalAudioTrack
+import com.nuvio.tv.custom.externalaudio.media3.externalAudioTrackId
 import com.nuvio.tv.data.local.AVAILABLE_SUBTITLE_LANGUAGES
 import com.nuvio.tv.data.local.InternalPlayerEngine
 import com.nuvio.tv.domain.model.Subtitle
@@ -111,9 +114,7 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                         format.channelCount
                     )
                     val externalAudioTrackId = format.externalAudioTrackId()
-                    val externalAudioTrack = externalAudioTrackId?.let { id ->
-                        currentExternalAudioTracks.firstOrNull { it.id == id }
-                    }
+                    val externalAudioTrack = externalAudioTrackId?.let(::findExternalAudioTrack)
                     val trackLanguage = externalAudioTrack?.language ?: format.language
                     val langDisplay = trackLanguage?.takeIf { it != "und" }?.let {
                         com.nuvio.tv.ui.util.languageCodeToName(it)
