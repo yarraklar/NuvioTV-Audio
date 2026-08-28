@@ -11,7 +11,7 @@ Desteklenen akış:
 - Addon sonuçları tamamlandıkça kurulum sırası korunarak yayınlanabilir; tek addon hatası diğer sonuçları engellemez.
 - Sıfır veya daha fazla external audio track, Media3 ile video kaynağına eklenir.
 - External track normal ses menüsünde embedded track'lerle birlikte görünür ve mevcut `TrackSelectionOverride` yolu ile seçilir.
-- Audio addon sorguları ana video kaynağı hazırlandıktan sonra arka planda başlar; sonuç için video playback beklemaz. İlk oynatılabilir kareden önce gelen sonuçlar bekletilir, kare açıldıktan sonra uygulanır. Sonradan gelen external track otomatik seçilmez, yalnız ses menüsüne eklenir.
+- Audio addon sorguları ana video kaynağı hazırlandıktan sonra arka planda başlar; sonuç için video playback beklemez. İlk oynatılabilir kareden önce gelen sonuçlar bekletilir, kare açıldıktan sonra uygulanır. Sonradan gelen external track otomatik seçilmez, yalnız ses menüsüne eklenir.
 - Transient (geçici) yükleme hatalarında external track korunur ve Media3 normal retry/recovery akışı çalışır; yalnızca Media3'ün artık retry yapmayacağı terminal durumda yalnız o track çıkarılır; video, embedded track'ler, subtitle konfigürasyonları, konum ve play/pause durumu korunarak kaynak yeniden kurulur.
 
 Bu PoC'nin kapsamı dışındakiler:
@@ -35,11 +35,14 @@ ExternalAudioRepository (parallel, ordered, failure-isolated discovery)
 ExternalAudioAddonSession (token/generation/content-identity guard,
                            first-playable gate, duplicate suppression)
         |
-PlayerRuntimeController (navigation tracks + addon tracks -> mergeExternalAudioTracks)
+ExternalAudioPlayerIntegration (navigation tracks + addon tracks -> mergeExternalAudioTracks)
         |
         | active tracks + generation-protected error callback
         v
-PlayerMediaSourceFactory
+PlayerRuntimeController (small lifecycle/selection hooks)
+        |
+        v
+PlayerMediaSourceFactory -> custom Media3 composition boundary
         |
         +-- video MediaSource (child 0, master timeline)
         |     +-- existing embedded audio/subtitle tracks
@@ -60,20 +63,23 @@ ExoPlayer track discovery -> existing audio menu -> TrackSelectionOverride
 
 `MergingMediaSource` yalnızca external track varsa oluşturulur. External liste boşsa mevcut video `MediaSource` nesnesi doğrudan döndürülür. Late-arrival recomposition ve terminal-failure rebuild tek bir controller mutex'i üzerinden serialize edilir; ikisi aynı anda kaynak ağacını değiştiremez.
 
+Fork-owned implementation `com.nuvio.tv.custom.externalaudio` altında tutulur: `model` veri sözleşmesini, `addon` discovery/DTO/mapper/repository katmanını, `session` late-arrival state machine'ini, `failure` stale load guard'ını, `media3` source/format/policy katmanını ve `integration` yalnız player lifecycle hook'larını içerir. Upstream player dosyalarında implementation detayı değil, bu sınırları çağıran küçük hook'lar kalır.
+
 ## 3. Değişen ve eklenen dosyalar
 
-### Eklenen üretim dosyaları
+### Fork-owned üretim dosyaları (`com.nuvio.tv.custom.externalaudio`)
 
-- `app/src/main/java/com/nuvio/tv/domain/model/ExternalAudioTrack.kt`: `ExternalAudioTrack` kontratını ve navigation için fail-closed JSON encode/decode yardımcılarını içerir. Boş `id`, `url` veya `label` kayıtları elenir; aynı ID bir kez kabul edilir. `language` gerçek opsiyonel alandır (`val language: String? = null`); JSON'da alan hiç gönderilmezse track decode edilir.
-- `app/src/main/java/com/nuvio/tv/domain/repository/ExternalAudioRepository.kt`: yalnız content type, canonical video ID ve opsiyonel progressive callback alan addon discovery kontratıdır.
-- `app/src/main/java/com/nuvio/tv/data/remote/dto/ExternalAudioResponseDto.kt`: addon `audios` response listesini toleranslı biçimde taşır.
-- `app/src/main/java/com/nuvio/tv/data/mapper/ExternalAudioMapper.kt`: geçerli audio kayıtlarını addon-namespaced stabil ID'li `ExternalAudioTrack` listesine map eder. Effective ID `percentEncode(addonId)::percentEncode(rawTrackId)` biçimindedir; http(s) olmayan URL, bozuk headers tipi veya eksik zorunlu alan tek kaydı eler ama listeyi bozmaz; aynı addon içinde duplicate raw ID'de ilk geçerli kayıt korunur.
-- `app/src/main/java/com/nuvio/tv/data/repository/ExternalAudioRepositoryImpl.kt`: enabled/uyumlu audio addon'larını 5 dakikalık addon-başı timeout (`ExternalAudioAddons.PER_ADDON_TIMEOUT_MS = 300_000`) ve supervisor izolasyonuyla paralel sorgular; progressive ve final listelerde kurulum sırasını korur. Yüklü addon akışı 750 ms beklenir (`INSTALLED_ADDONS_WAIT_MS`); addon listesi bu pencerede boş kalırsa discovery video-only playback'i engellemeden boş döner. Endpoint yalnız type + video ID taşır (opt-in stream context açıkken ek query parametreleri eklenir; aşağıya bakın).
-- `app/src/main/java/com/nuvio/tv/ui/screens/player/ExternalAudioFormatMetadata.kt`: stabil model ID'sini `NUVIO_EXTERNAL_AUDIO_ID` metadata anahtarıyla Media3 `Format` nesnesine yazar ve okur. Media3 internal `Format.id` biçiminden bağımsızdır.
-- `app/src/main/java/com/nuvio/tv/ui/screens/player/ExternalAudioMediaSource.kt`: video-first `MergingMediaSource` bileşimini, external audio formatlarını etiketleyen extractor wrapper'ları, policy-korelasyonlu terminal karar raporlayıcısını (`ExternalAudioLoadErrorReporter`) ve player policy'sini delege eden `ExternalAudioLoadErrorHandlingPolicy`'yi içerir.
-- `app/src/main/java/com/nuvio/tv/ui/screens/player/ExternalAudioAddonSession.kt`: late-arrival oturum durumunu tutar: `ExternalAudioContentIdentity` (type+videoId), `canonicalExternalAudioType` (`tv`→`series`, null/blank reddeder), saf birleştirme yardımcısı `mergeExternalAudioTracks` (route öncelikli, failed-ID filtreli, `distinctBy(id)` sıra koruyucu) ve opaque token/generation/first-playable-gate semantiğiyle `ExternalAudioAddonSession`.
-- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerExternalAudio.kt`: aktif/başarısız track yönetimi, stale callback generation guard, audio-addon yaşam döngüsü fonksiyonları (`prepareExternalAudioAddonSession`, `startExternalAudioAddonQuery`, `markExternalAudioPlaybackReady`) ve konum/durum koruyarak yeniden kuran tek serileştirilmiş `recomposeExternalAudioSources` yolunu içerir.
-- `app/src/main/java/com/nuvio/tv/data/repository/ExternalAudioAddons.kt`: audio addon hattının ayar sabitleri — `PER_ADDON_TIMEOUT_MS = 300_000` (addon-başı bekleme penceresi) ve `CLIENT_READ_TIMEOUT_MS = 330_000` (dedike HTTP client'ın read timeout'u; NetworkModule tüketir). Tek doğruluk kaynağı burasıdır.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/model/ExternalAudioTrack.kt`: `ExternalAudioTrack` kontratını ve navigation için fail-closed JSON encode/decode yardımcılarını içerir. Boş `id`, `url` veya `label` kayıtları elenir; aynı ID bir kez kabul edilir. `language` gerçek opsiyonel alandır (`val language: String? = null`); JSON'da alan hiç gönderilmezse track decode edilir.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/addon/ExternalAudioRepository.kt`: yalnız content type, canonical video ID ve opsiyonel progressive callback alan addon discovery kontratıdır.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/addon/ExternalAudioResponseDto.kt`: addon `audios` response listesini toleranslı biçimde taşır.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/addon/ExternalAudioMapper.kt`: geçerli audio kayıtlarını addon-namespaced stabil ID'li `ExternalAudioTrack` listesine map eder. Effective ID `percentEncode(addonId)::percentEncode(rawTrackId)` biçimindedir; http(s) olmayan URL, bozuk headers tipi veya eksik zorunlu alan tek kaydı eler ama listeyi bozmaz; aynı addon içinde duplicate raw ID'de ilk geçerli kayıt korunur.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/addon/ExternalAudioRepositoryImpl.kt`: enabled/uyumlu audio addon'larını 5 dakikalık addon-başı timeout (`ExternalAudioAddons.PER_ADDON_TIMEOUT_MS = 300_000`) ve supervisor izolasyonuyla paralel sorgular; progressive ve final listelerde kurulum sırasını korur. Yüklü addon akışı 750 ms beklenir (`INSTALLED_ADDONS_WAIT_MS`); addon listesi bu pencerede boş kalırsa discovery video-only playback'i engellemeden boş döner. Endpoint yalnız type + video ID taşır (opt-in stream context açıkken ek query parametreleri eklenir; aşağıya bakın).
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/media3/ExternalAudioFormatMetadata.kt`: stabil model ID'sini `NUVIO_EXTERNAL_AUDIO_ID` metadata anahtarıyla Media3 `Format` nesnesine yazar ve okur. Media3 internal `Format.id` biçiminden bağımsızdır.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/media3/ExternalAudioMediaSource.kt`: video-first `MergingMediaSource` bileşimini, external audio formatlarını etiketleyen extractor wrapper'ları, policy-korelasyonlu terminal karar raporlayıcısını (`ExternalAudioLoadErrorReporter`) ve player policy'sini delege eden `ExternalAudioLoadErrorHandlingPolicy`'yi içerir.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/session/ExternalAudioAddonSession.kt`: late-arrival oturum durumunu tutar: `ExternalAudioContentIdentity` (type+videoId), `canonicalExternalAudioType` (`tv`→`series`, null/blank reddeder), saf birleştirme yardımcısı `mergeExternalAudioTracks` (route öncelikli, failed-ID filtreli, `distinctBy(id)` sıra koruyucu) ve opaque token/generation/first-playable-gate semantiğiyle `ExternalAudioAddonSession`.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/integration/ExternalAudioPlayerIntegration.kt`: aktif/başarısız track yönetimi, audio-addon yaşam döngüsü hook'ları ve konum/durum koruyarak yeniden kuran tek serileştirilmiş `recomposeSources` yolunu içerir.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/failure/ExternalAudioLoadErrorGenerationGuard.kt`: eski veya release edilmiş Media3 load callback'lerini yeni playback'e geçirmeyen generation guard'dır.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/addon/ExternalAudioAddons.kt`: audio addon hattının ayar sabitleri — `PER_ADDON_TIMEOUT_MS = 300_000` (addon-başı bekleme penceresi) ve `CLIENT_READ_TIMEOUT_MS = 330_000` (dedike HTTP client'ın read timeout'u; NetworkModule tüketir). Tek doğruluk kaynağı burasıdır.
 - `app/src/main/java/com/nuvio/tv/data/repository/SubtitleAddons.kt`: subtitle addon hattının birebir karşılığı — `PER_ADDON_TIMEOUT_MS = 300_000`, `CLIENT_READ_TIMEOUT_MS = 330_000`.
 
 ### Değişen üretim dosyaları
@@ -85,11 +91,11 @@ ExoPlayer track discovery -> existing audio menu -> TrackSelectionOverride
 - `app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt`: opsiyonel navigation argümanını bildirir.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerNavigationArgs.kt`: external audio JSON listesini güvenli biçimde decode eder.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerViewModel.kt`: `ExternalAudioRepository`'yi controller'a enjekte eder.
-- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt`: mevcut video/subtitle/cache/performance hattını korur; her external track için bağımsız progressive kaynak kurar, kaynakları birleştirir ve mevcut audio-delay wrapper'ını birleşimden sonra bir kez uygular.
-- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeController.kt`: mevcut external listeyi, başarısız ID kümesini, generation guard'ı ve subtitle refresh sırasında stabil audio kimliğini tutar; ayrıca addon oturumu için session/token/job/recomposition-mutex alanlarını ve navigation tabanlı `navigationExternalAudioIdentity` kimliğini barındırır.
+- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt`: mevcut video/subtitle/cache/performance hattını korur; custom `composeExternalAudioSources(...)` sınırına video source'u, active external list'i, mevcut load-error policy'yi ve header sanitizer'ı geçirir; audio-delay wrapper'ı birleşimden sonra bir kez uygular.
+- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeController.kt`: fork-owned audio/session state'i barındırmak yerine `ExternalAudioPlayerIntegration` için tek custom alan sağlar; player, subtitle ve timeline state'i upstream controller'da kalır.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt`: ilk ExoPlayer kaynak kurulumundan önce `prepareExternalAudioAddonSession()`, listener kurulumundan sonra `startExternalAudioAddonQuery()` çağrılır; gerçek ilk kare callback'i ve tunneled synthetic-first-frame dalından `markExternalAudioPlaybackReady()` tetiklenir. MPV dalına audio query eklenmez.
-- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerLifecycle.kt`: player release sırasında eski load callback'lerini geçersiz kılar ve audio addon job/session/token'ı iptal eder.
-- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerStreams.kt`: stream rebuild yolunda external kaynakları korur; ana stream değiştiğinde önceki stream'e ait external listeyi temizler.
+- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerLifecycle.kt`: tek `externalAudioIntegration.release()` hook'u ile eski load callback'lerini, job/session/token state'ini geçersiz kılar.
+- `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerStreams.kt`: stream rebuild yolunda external kaynakları korur; ana stream değiştiğinde tek reset hook'u ile önceki stream'e ait external listeyi temizler.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerTrackSelection.kt`: subtitle kaynak yenilemesinde seçili external audio'nun stabil ID'sini yakalar ve yeni birleşime external track'leri yeniden ekler.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerTracks.kt`: Media3 track'lerini modele eşler; external için `ExternalAudioTrack.id`, embedded için mevcut `Format.id` davranışını kullanır.
 - `app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerUiState.kt`: audio track UI modeline opsiyonel `externalAudioTrackId` ekler.
@@ -101,16 +107,16 @@ MPV controller dosyaları, Trakt/resume/progress kodu ve HDR/Dolby Vision video 
 
 ### Eklenen test dosyaları
 
-- `app/src/test/java/com/nuvio/tv/domain/model/ExternalAudioTrackJsonTest.kt`: round-trip, bozuk JSON ve doğrulama davranışını test eder.
-- `app/src/test/java/com/nuvio/tv/data/mapper/ExternalAudioMapperTest.kt`: response doğrulama, fail-closed mapping ve addon-namespaced ID davranışını test eder.
-- `app/src/test/java/com/nuvio/tv/data/mapper/AddonMapperAudioResourceTest.kt`: mevcut manifest mapper'ın `audio` resource ve prefix bilgisini değiştirmeden koruduğunu karakterize eder.
-- `app/src/test/java/com/nuvio/tv/data/repository/ExternalAudioRepositoryImplTest.kt`: discovery filtrelerini, endpoint üretimini, gerçek concurrency gate'lerini, hata izolasyonunu ve progressive/final sıralamayı test eder.
-- `app/src/test/java/com/nuvio/tv/ui/screens/player/ExternalAudioCompositionTest.kt`: video-first sırasını, `adjustPeriodTimeOffsets=false`, `clipDurations=false` ve external-yok fast path'ini doğrular. Vendored API davranışındaki değişiklikleri erken yakalamak için Media3 private alanlarını reflection ile kontrol eden bilinçli bir compatibility tripwire'dır.
-- `app/src/test/java/com/nuvio/tv/ui/screens/player/ExternalAudioFormatMetadataTest.kt`: stabil kimliğin Media3 ID rewrite sonrasında kaldığını ve model metadata'sının container içinden gelen sahte aynı anahtara üstün geldiğini doğrular.
+- `app/src/test/java/com/nuvio/tv/custom/externalaudio/model/ExternalAudioTrackJsonTest.kt`: round-trip, bozuk JSON ve doğrulama davranışını test eder.
+- `app/src/test/java/com/nuvio/tv/custom/externalaudio/addon/ExternalAudioMapperTest.kt`: response doğrulama, fail-closed mapping ve addon-namespaced ID davranışını test eder.
+- `app/src/test/java/com/nuvio/tv/custom/externalaudio/addon/AddonMapperAudioResourceTest.kt`: mevcut manifest mapper'ın `audio` resource ve prefix bilgisini değiştirmeden koruduğunu karakterize eder.
+- `app/src/test/java/com/nuvio/tv/custom/externalaudio/addon/ExternalAudioRepositoryImplTest.kt`: discovery filtrelerini, endpoint üretimini, gerçek concurrency gate'lerini, hata izolasyonunu ve progressive/final sıralamayı test eder.
+- `app/src/test/java/com/nuvio/tv/custom/externalaudio/media3/ExternalAudioCompositionTest.kt`: video-first sırasını, `adjustPeriodTimeOffsets=false`, `clipDurations=false` ve external-yok fast path'ini doğrular. Vendored API davranışındaki değişiklikleri erken yakalamak için Media3 private alanlarını reflection ile kontrol eden bilinçli bir compatibility tripwire'dır.
+- `app/src/test/java/com/nuvio/tv/custom/externalaudio/media3/ExternalAudioFormatMetadataTest.kt`: stabil kimliğin Media3 ID rewrite sonrasında kaldığını ve model metadata'sının container içinden gelen sahte aynı anahtara üstün geldiğini doğrular.
 - `app/src/test/java/com/nuvio/tv/ui/screens/player/PendingAudioSelectionMatcherTest.kt`: aynı label/language değerlerine rağmen stabil ID eşleşmesini ve embedded fallback davranışını test eder.
-- `app/src/test/java/com/nuvio/tv/ui/screens/player/ExternalAudioFailurePolicyTest.kt`: Media3 ile hizalanmış terminal/duplicate hata fallback'ini, transient retry'da track korunmasını, stale generation ve release invalidation davranışını test eder.
+- `app/src/test/java/com/nuvio/tv/custom/externalaudio/media3/ExternalAudioFailurePolicyTest.kt`: Media3 ile hizalanmış terminal/duplicate hata fallback'ini, transient retry'da track korunmasını, stale generation ve release invalidation davranışını test eder.
 - `app/src/test/java/com/nuvio/tv/core/di/NetworkLoggingSanitizationTest.kt`: debug network log'unun query string içeren URL'leri Logcat'e yazmadığını doğrular.
-- `app/src/test/java/com/nuvio/tv/ui/screens/player/ExternalAudioAddonSessionTest.kt`: type canonicalization, route/addon merge önceliği, failed-ID filtresi, pre-gate bekletme/tek seferlik flush, duplicate bastırma, stale token/identity reddi ve release invalidation davranışlarını test eder.
+- `app/src/test/java/com/nuvio/tv/custom/externalaudio/session/ExternalAudioAddonSessionTest.kt`: type canonicalization, route/addon merge önceliği, failed-ID filtresi, pre-gate bekletme/tek seferlik flush, duplicate bastırma, stale token/identity reddi ve release invalidation davranışlarını test eder.
 
 ## 4. Önemli semboller
 
@@ -343,6 +349,16 @@ Yanlış hazırlanmış bir dosya başta offsetli veya zaman içinde drift ediyo
 
 ### Otomatik doğrulama
 
+Bu refactor sonrası aşağıdaki doğrulamalar 2026-08-29 tarihinde bu workspace'te yeniden çalıştırıldı:
+
+- PASS — `:app:compileFullDebugKotlin` (JDK 21 ile; yalnızca mevcut proje uyarıları).
+- PASS — hedefli external-audio koşusu: 11 test sınıfı, toplam 71 test, 0 failure, 0 error, 0 skipped. Sınıf yolları bu rehberdeki `com.nuvio.tv.custom.externalaudio...` package'larıyla çalıştırıldı; upstream hook testleri (`PendingAudioSelectionMatcherTest`, `NetworkLoggingSanitizationTest`, `PlayerMediaSourceFactoryTest`) mevcut yollarında kaldı.
+- PASS — `:app:assembleFullDebug`: `app/build/outputs/apk/full/debug/*.apk` altında 5 APK üretildi (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`, `universal`). Lokal doğrulamada throwaway keystore yalnız `%TEMP%` altında kullanıldı; repository'ye signing dosyası yazılmadı.
+
+### Önceki feature doğrulamaları
+
+Aşağıdaki sonuçlar package refactor'ından önceki feature doğrulamalarıdır; bu görev sırasında yeniden çalıştırılmış sayılmaz.
+
 - PASS — External model JSON round-trip ve bozuk girişte fail-closed davranış; `language` alanı JSON'da hiç gönderilmediğinde track decode ediliyor.
 - PASS — Audio addon response mapping, addon-namespaced stabil ID ve manifest resource karakterizasyonu.
 - PASS — Enabled/type/prefix discovery, query-preserving endpoint, concurrent fetch, addon hata izolasyonu ve kurulum-sıralı progressive/final repository sonuçları.
@@ -356,15 +372,17 @@ Yanlış hazırlanmış bir dosya başta offsetli veya zaman içinde drift ediyo
 - PASS — Debug network log URL kırmızılama (`NetworkLoggingSanitizationTest`, 2 test).
 - PASS — Stream context paylaşımı: null context legacy endpoint'i birebir korur; 4 alan encoded eklenir; addon base query korunur; boş alanlar atlanır; dejenere base query'lerde (`?debug`, çıplak `?`) double-`?` oluşmaz; non-ASCII filename UTF-8 percent-encode (`ExternalAudioRepositoryImplTest`, 20 test).
 - PASS — Mevcut `PlayerMediaSourceFactoryTest` regresyon testi (13 test).
-- PASS — Task 6 hedefli regresyon koşusu (bu workspace): 5 sınıfta 32 test, 0 failure.
-- PASS — `:app:assembleFullDebug` (bu kopyada doğrulandı): 5 ABI APK'sı üretildi (arm64-v8a, armeabi-v7a, x86, x86_64, universal). Repository'nin beklediği signing config için workspace dışında (`%LOCALAPPDATA%/Temp`) throwaway test keystore kullanıldı. Not: packaging worker'ı varsayılan 4 GB heap'te `OutOfMemoryError` verir; `-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=1536m` ile çözüldü (tracked dosyalar değişmedi).
-- PASS — `:app:testFullDebugUnitTest` repository-wide (bu kopyada yeniden ölçüldü): 1031 test, 13 failure, 1 skipped. Başarısız sınıflar feature diff'i dışındaki aynı 10 baseline sınıftır (`LocalhostZeroCopyDataSourceTest`, `DefaultAllocatorTest`, `DolbyVisionBaseLayerPolicyTest`, `FrameRateUtilsMkvSparseTracksTest`, `MatroskaAfrProbeTest`, `CollectionsDataStoreSourceMigrationTest`, `TraktAuthServiceTest`, `SimklMutationReconciliationTest`, `ContinueWatchingAiringRulesTest`, `NuvioExoPlayerPerformanceHelperTest`); hiçbir ExternalAudio/addon sınıfı başarısız değildir. Bu baseline, external-audio hedefli test sonuçlarından ayrı tutulmalıdır.
+- Historical PASS — Task 6 hedefli regresyon koşusu (bu workspace): 5 sınıfta 32 test, 0 failure.
+- Historical PASS — `:app:assembleFullDebug` (package refactor'ından önce doğrulandı): 5 ABI APK'sı üretildi (arm64-v8a, armeabi-v7a, x86, x86_64, universal). Repository'nin beklediği signing config için workspace dışında (`%LOCALAPPDATA%/Temp`) throwaway test keystore kullanıldı. Not: packaging worker'ı varsayılan 4 GB heap'te `OutOfMemoryError` verir; `-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=1536m` ile çözüldü (tracked dosyalar değişmedi).
+- Historical PASS — `:app:testFullDebugUnitTest` repository-wide (package refactor'ından önce ölçüldü): 1031 test, 13 failure, 1 skipped. Başarısız sınıflar feature diff'i dışındaki aynı 10 baseline sınıftır (`LocalhostZeroCopyDataSourceTest`, `DefaultAllocatorTest`, `DolbyVisionBaseLayerPolicyTest`, `FrameRateUtilsMkvSparseTracksTest`, `MatroskaAfrProbeTest`, `CollectionsDataStoreSourceMigrationTest`, `TraktAuthServiceTest`, `SimklMutationReconciliationTest`, `ContinueWatchingAiringRulesTest`, `NuvioExoPlayerPerformanceHelperTest`); hiçbir ExternalAudio/addon sınıfı başarısız değildir. Bu baseline, external-audio hedefli test sonuçlarından ayrı tutulmalıdır.
 
 ### Cihaz / gerçek medya doğrulaması
 
-- PASS — Türkçe dublaj track'i menüde göründü ve gerçek ses verdi (cihaz testi, test.local.audio addon + yerel server, M4A progressive).
-- PASS — External audio seçiliyken ileri/geri seek: ses dosyası doğru bayt ofisine atlıyor (`movie-tr.m4a pos=...` log'u ile doğrulandı).
-- PASS — Late-arrival: `?delay=12` addon ile film başladıktan sonra gelen track listesi oynatma bozulmadan menüye eklendi.
+Aşağıdaki cihaz sonuçları önceki feature doğrulamasından korunmuştur; bu refactor sırasında yeniden çalıştırılmadı.
+
+- Historical PASS — Türkçe dublaj track'i menüde göründü ve gerçek ses verdi (cihaz testi, test.local.audio addon + yerel server, M4A progressive).
+- Historical PASS — External audio seçiliyken ileri/geri seek: ses dosyası doğru bayt ofisine atlıyor (`movie-tr.m4a pos=...` log'u ile doğrulandı).
+- Historical PASS — Late-arrival: `?delay=12` addon ile film başladıktan sonra gelen track listesi oynatma bozulmadan menüye eklendi.
 - NOT TESTED — Yalnız video playback (external audio tamamen devre dışıyken A/B karşılaştırması).
 - NOT TESTED — Debrid MKV ve embedded English audio (upstream kaynakla uçtan uca).
 - NOT TESTED — Embedded/external arasında tekrar tekrar geçiş.
@@ -379,23 +397,37 @@ Bu maddeler emulator/Android TV cihazı ve uygun fixture medya/server ile releas
 
 ## 11. Upstream güncelleme rehberi
 
-Şu an repository'deki `origin`, resmi Nuvio upstream'i gösteriyor ve `dev` branch'i `origin/dev` izliyor. Kişisel fork ile uzun süreli bakım için bir kez:
+Bu checkout'ta remote düzeni şu şekilde kuruludur:
+
+- `upstream` fetch URL'si: `https://github.com/NuvioMedia/NuvioTV.git` (resmi Nuvio, yalnız fetch için; push URL'si kasıtlı olarak `DISABLED`).
+- `origin`: `https://github.com/yarraklar/NuvioTV-Audio.git` (kullanıcının private custom repository'si için hedef).
+- Custom branch: `feature/external-audio-poc`.
+- `dev` branch'i resmi `upstream/dev`'i izler; custom branch upstream'e push edilmez.
+
+2026-08-29 kontrolünde GitHub hesabı `yarraklar` olarak doğrulandı; hedef repository henüz GitHub'da oluşturulmamıştı. Bu nedenle `origin` URL'si yerel olarak hazırlandı fakat bu görevde repository'ye push yapılmadı. Repository oluşturulduktan sonra ilk push ve private görünürlük kontrolü yapılmalıdır.
+
+Başka bir clone'da resmi remote yanlışlıkla `origin` adıyla geldiyse, URL'yi doğruladıktan sonra bir kez:
 
 ```bash
 git remote rename origin upstream
-git remote add origin <YOUR_FORK_GIT_URL>
+git remote add origin https://github.com/yarraklar/NuvioTV-Audio.git
+git remote set-url --push upstream DISABLED
 git push -u origin feature/external-audio-poc
 ```
 
 Anlamları:
 
-- `upstream`: resmi `NuvioMedia/NuvioTV` repository'si.
-- `origin`: sizin yazma yetkiniz olan fork.
+- `upstream`: resmi `NuvioMedia/NuvioTV` repository'si; bu remote'a hiçbir workflow push etmez.
+- `origin`: yalnız private `yarraklar/NuvioTV-Audio` repository'si.
 
-Yeni upstream değişikliklerini feature branch'e almak için önerilen yöntem rebase'dir:
+### Manuel/local bakım
+
+Önce çalışma ağacını ve remote'ları kontrol edin. Uncommitted kullanıcı değişiklikleri varsa onları açıkça commit/stash etmeden update başlatmayın; `reset --hard`, `clean -fd` veya kontrolsüz checkout kullanmayın.
+
+History rewrite kabul ediliyorsa:
 
 ```bash
-git fetch upstream
+git fetch upstream dev
 git switch feature/external-audio-poc
 git rebase upstream/dev
 ```
@@ -413,13 +445,27 @@ Güvenli iptal:
 git rebase --abort
 ```
 
-Başarılı rebase sonrası kişisel fork branch'ini güncelleme:
+Paylaşılan custom branch'te history rewrite istemiyorsanız merge tabanlı yöntem kullanın:
+
+```bash
+git fetch upstream dev
+git switch feature/external-audio-poc
+git merge --no-edit --no-ff upstream/dev
+```
+
+Conflict çözümü her iki yöntemde de insan incelemesi gerektirir; özellikle player lifecycle, Media3 composition, subtitle preservation ve timeout/secret sanitization invariant'larını kontrol edin. Rebase sonrası yalnız gerçekten history rewrite yapıldıysa:
 
 ```bash
 git push --force-with-lease origin feature/external-audio-poc
 ```
 
 `--force-with-lease`, uzaktaki beklenmeyen yeni commit'i ezmemek için düz `--force` yerine kullanılmalıdır.
+
+Merge sonrası normal push yeterlidir:
+
+```bash
+git push origin feature/external-audio-poc
+```
 
 Temiz bir upstream branch üzerine özelliği yeniden taşımak isterseniz alternatif:
 
@@ -431,30 +477,48 @@ git cherry-pick 581eab70e^..feature/external-audio-poc
 
 Normal bakım için mevcut feature branch'i rebase etmek daha az işlem ve daha kolay test karşılaştırması sağlar. Ayrı `patches/` kopyası tutulmaz; Git commit'leri zaten uygulanabilir ve denetlenebilir patch geçmişidir.
 
+### GitHub Actions otomatik kontrol
+
+`.github/workflows/upstream-sync.yml` her 6 saatte bir ve `workflow_dispatch` ile çalışır. Önce `origin/feature/external-audio-poc` ile `upstream/dev`'i fetch eder; yeni upstream commit'i yoksa temiz çıkar. Güncelleme varsa `sync/upstream-dev` branch'ini oluşturur veya mevcut branch'i günceller, custom branch'i ve `upstream/dev`'i history rewrite yapmadan `--no-ff` merge eder ve yalnız bu sync branch'ini `origin`a normal push eder. Custom branch'e doğrudan merge/push yapılmaz.
+
+Çakışmada workflow fail olur, conflict dosyalarını job summary'ye yazar ve `ours`/`theirs`/otomatik çözüm uygulamaz. Conflict yoksa aynı workflow targeted test + Full Debug APK preflight çalıştırır ve `feature/external-audio-poc` hedefli mevcut sync PR'ını günceller veya açar. Kullanıcı review edip PR'ı kendisi merge eder.
+
+PR oluşturma için workflow permissions'ı `contents: write` ve `pull-requests: write` olarak açıkça tanımlıdır. Repository ayarlarında Actions'ın pull request oluşturmasına izin verilmiyorsa `Settings → Actions → General` altındaki ilgili repository policy'si etkinleştirilmelidir.
+
+### GitHub Actions workflow'ları
+
+- `.github/workflows/pr-full-debug-build.yml`: custom branch'e `push`, `dev` veya custom branch hedefli `pull_request` ve `workflow_dispatch` event'lerinde çalışır. Temurin JDK 17 + Gradle cache kullanır, `:app:assembleFullDebug` çalıştırır, `$RUNNER_TEMP/ci-debug.jks` altında geçici signing key üretir ve `app/build/outputs/apk/full/debug/*.apk` içindeki tüm ABI/universal APK'ları `nuvio-full-debug-${{ github.sha }}` artifact'i olarak yükler. `contents: read` yeterlidir.
+- `.github/workflows/upstream-sync.yml`: schedule + `workflow_dispatch`; `upstream/dev` kontrolü, ayrı sync branch'i, conflict fail-closed davranışı, targeted test, `:app:assembleFullDebug`, APK artifact'i ve sync PR otomasyonunu yürütür. `contents: write` + `pull-requests: write` gerekir.
+- `.github/workflows/android-release.yml`: mevcut manual `workflow_dispatch` release akışıdır (`dry-run`/`draft`/`publish`). `:app:assembleFullRelease` çalıştırır; gerçek release key ve zorunlu local properties yoksa dry-run dışındaki modları durdurur. Bu görev yeni bir fake production release workflow eklemedi.
+
+### Signing
+
+PR/debug ve upstream-sync workflow'ları production key kullanmaz; her run'da `$RUNNER_TEMP` altında geçici bir JKS üretir. Bu imza yalnız CI doğrulama APK'sı içindir ve farklı run'lar arasında upgrade edilebilirlik garanti etmez.
+
+Gerçek application update zinciri için yalnız GitHub Secrets kullanılmalıdır. Mevcut `android-release.yml` şu secret isimlerini kullanır: `NUVIO_RELEASE_KEYSTORE_BASE64`, `NUVIO_RELEASE_STORE_PASSWORD`, `NUVIO_RELEASE_KEY_ALIAS`, `NUVIO_RELEASE_KEY_PASSWORD`. Build için gereken lokal değerler ayrıca `LOCAL_PROPERTIES_BASE64` ve isteğe bağlı `LOCAL_DEV_PROPERTIES_BASE64` ile sağlanır. Keystore runner'da yalnız `$RUNNER_TEMP` altına decode edilir; JKS, parola veya token repository'ye commit edilmez. `local.properties` ve `nuviotv.jks` `.gitignore` kapsamındadır.
+
 ## 12. Conflict risk haritası
 
 HIGH:
 
-- `PlayerMediaSourceFactory.kt`: upstream source/cache/subtitle/audio-delay değişiklikleriyle aynı merkezde.
-- `ExternalAudioMediaSource.kt` (Task 2 policy/reporter bölümü): vendored Media3 yükseltildiğinde `LoadErrorHandlingPolicy`/loader davranışı değişirse ilk bakılacak yer; `ExternalAudioCompositionTest` tripwire ile birlikte kullanılır.
-- `PlayerRuntimeControllerTrackSelection.kt` ve `PlayerRuntimeControllerTracks.kt`: audio/subtitle UI veya track discovery değişirse.
-- `Screen.kt`: player route parametreleri değişirse.
+- `PlayerRuntimeControllerInitialization.kt`: üç lifecycle hook'u (`prepare`, background query, first-playable gate) ve Media3 listener/rebuild akışı aynı dosyada; upstream initialization değişiklikleri late-arrival semantiğini bozabilir.
+- `PlayerRuntimeControllerTrackSelection.kt` ve `PlayerRuntimeControllerTracks.kt`: normal audio menu, stable external metadata ID, `TrackSelectionOverride` ve subtitle-refresh restore burada kesişir.
 
 MEDIUM:
 
-- `PlayerRuntimeController.kt`, `Initialization.kt`, `Lifecycle.kt`, `Streams.kt`: player yaşam döngüsü veya rebuild akışları değişirse. Initialization'daki `prepareExternalAudioAddonSession`/`startExternalAudioAddonQuery`/`markExternalAudioPlaybackReady` çağrı noktaları upstream refactorlarında kaybolabilir.
-- `ExternalAudioAddonSession.kt` ve `PlayerRuntimeControllerExternalAudio.kt`: özellik fork'una ait, ancak controller çağrı imzaları değişirse uyarlanmalıdır.
-- `PlayerNavigationArgs.kt` ve `NuvioNavHost.kt`: navigation yapısı değişirse.
-- `PlayerViewModel.kt`: constructor injection sırası değişirse tek satırlık uyarlama.
-- `NetworkModule.kt`: upstream log interceptor'ı değiştirirse `sanitizeHttpLogMessage` bağlantısı yeniden kurulmalıdır; ayrıca `@Named("audioAddon")`/`@Named("subtitleAddon")` client zincirleri upstream Retrofit sağlayıcıları değişirse gözden geçirilmelidir (nitelikli binding'in kaybolması uzun pencereleri sessizce devre dışı bırakır).
-- `ExternalAudioRepositoryImpl.kt` ve `SubtitleRepositoryImpl.kt`: constructor injection sırası/nitelikleri upstream refactorlarında değişirse `@param:Named(...)` niteleyicileri korunmalıdır.
-- `SubtitleRepositoryImpl.kt`: upstream subtitle fetch akışı değişirse 300 sn pencere + dedike client kablolaması yeniden uygulanmalıdır; seçim/kalıcılık mantığı fork'a aittir, çakışma bekleme.
-- `StreamScreenViewModel.kt`: harici oynatıcı altyazı yolu upstream'de değişirse 20 sn `withTimeoutOrNull` sarmalayıcısı korunmalıdır.
-- `PlayerUiState.kt`: track UI modeli değişirse.
+- `PlayerMediaSourceFactory.kt`: upstream-owned dosyada artık yalnız custom `composeExternalAudioSources(...)` çağrısı ve callback/policy sınırı kaldı; source/cache/subtitle/audio-delay imzası değişirse hook yeniden bağlanmalıdır.
+- `PlayerRuntimeController.kt`: fork-owned state yerine tek `ExternalAudioPlayerIntegration` property initialization'ı var; controller constructor/initialization değişiklikleri bu bağlanmayı etkileyebilir.
+- `PlayerRuntimeControllerLifecycle.kt` ve `PlayerRuntimeControllerStreams.kt`: sırasıyla tek release ve stream-reset hook'u içerir; küçük ama lifecycle-critical entegrasyonlardır.
+- `Screen.kt`, `PlayerNavigationArgs.kt` ve `NuvioNavHost.kt`: navigation route/arg şeması değişirse external track taşıma hattı uyarlanmalıdır.
+- `PlayerViewModel.kt`, `RepositoryModule.kt` ve `AddonApi.kt`: DI/API sınırında tekil external repository/DTO bağlarıdır.
+- `NetworkModule.kt`: `sanitizeHttpLogMessage`, `@Named("audioAddon")` ve `@Named("subtitleAddon")` client zincirleri privacy ve 300/330 sn timeout invariant'ları için korunmalıdır.
+- `SubtitleRepositoryImpl.kt` ve `StreamScreenViewModel.kt`: subtitle mimarisine dokunulmaz; yalnız named client, uzun player timeout ve external-player 20 sn legacy sınırı upstream değişimlerinde kontrol edilir.
+- `PlayerUiState.kt`: `externalAudioTrackId` UI/persistence sözleşmesinin parçasıdır.
 
 LOW:
 
-- Yeni external model/helper/test dosyaları (`ExternalAudioMapper.kt`, `ExternalAudioRepositoryImpl.kt`, DTO/repository arayüzleri, `ExternalAudioAddonSession.kt`, `ExternalAudioAddons.kt`, `SubtitleAddons.kt`) ve bu doküman; upstream ile aynı dosya adına gelmediği sürece.
+- `app/src/main/java/com/nuvio/tv/custom/externalaudio/**` altındaki model, addon, session, failure ve Media3 implementation dosyaları ile bunların testleri: upstream ile aynı dosyalarda metinsel conflict yüzeyi yoktur. `ExternalAudioMediaSource.kt` için Media3 API/bytecode uyumluluğu ayrıca kontrol edilmelidir; bu bir upstream merge conflict'i değil API compatibility riskidir.
+- `docs/CUSTOM_EXTERNAL_MEDIA_GUIDE.md` ve workflow dosyaları: upstream kaynakta aynı dosyalar değişmedikçe conflict riski düşüktür; workflow branch/secret adları yine review edilmelidir.
 
 Conflict çözümünde korunması gereken invariant'lar: video child 0, subtitle configuration listesi korunmuş, audio delay birleşimden sonra bir kez uygulanmış, external stabil ID metadata tabanlı ve source generation guard aktif.
 
@@ -493,7 +557,7 @@ Gecikmeli addon 5 dakikadan uzun sürerse:
 
 Ses/altyazı addon'u her zaman anında cevap veriyorsa ama track hiç düşmüyorsa:
 
-- Nadir durum: injection noktasındaki `@Named("audioAddon")`/`@Named("subtitleAddon")` niteleyicisi kaybolmuş olabilir; Dagger o zaman 60 sn'lik paylaşılan client'ı bağlar ve uzun pencere etkisiz kalır (sessiz bozulma). `ExternalAudioRepositoryImpl:33` ve `SubtitleRepositoryImpl:29` satırlarını kontrol edin.
+- Nadir durum: injection noktasındaki `@Named("audioAddon")`/`@Named("subtitleAddon")` niteleyicisi kaybolmuş olabilir; Dagger o zaman 60 sn'lik paylaşılan client'ı bağlar ve uzun pencere etkisiz kalır (sessiz bozulma). `custom/externalaudio/addon/ExternalAudioRepositoryImpl.kt` ve `data/repository/SubtitleRepositoryImpl.kt` constructor'larını kontrol edin; satır numarasına bağlı kalmayın.
 - OkHttp `SocketTimeoutException after 60000ms` log'u bu senaryonun işaretidir.
 
 Harici oynatıcıda (MX Player vb.) altyazı çok bekliyor:
@@ -566,5 +630,12 @@ Stream-context paylaşımı + çok dakikalı late-arrival (2026-08-26):
 - `a2eacb5b9` — `refactor(addons): single source for audio client read timeout`
 - `20f16c2b8` — `feat(subtitles): allow multi-minute late arrival for subtitle addons`
 - `f268c6c00` — `fix(subtitles): cap external-player subtitle wait at legacy 20s`
+
+External-audio upstream-friendly refactor + GitHub CI (2026-08-29):
+
+- `5daac2653` — `refactor(external-audio): isolate fork-owned implementation`
+- `01c43921b` — `test(external-audio): move coverage under custom package`
+- `ef9e5a72b` — `ci: add APK build and safe upstream sync workflows`
+- `0094df5b4` — `ci: make debug signing setup noninteractive`
 
 Bu küçük ve sıralı commit yapısı upstream rebase, review, cherry-pick ve gerektiğinde kontrollü rollback için korunmalıdır.
