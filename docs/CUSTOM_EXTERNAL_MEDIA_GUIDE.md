@@ -639,5 +639,6 @@ External-audio upstream-friendly refactor + GitHub CI (2026-08-29):
 - `0094df5b4` — `ci: make debug signing setup noninteractive`
 - `91cb5cb77` — `docs: update private fork maintenance guide`
 - `a1e389e5a` — `ci: randomize temporary debug signing credentials`
+- `0befc161c` — `docs: record private fork publication`
 
 Bu küçük ve sıralı commit yapısı upstream rebase, review, cherry-pick ve gerektiğinde kontrollü rollback için korunmalıdır.
