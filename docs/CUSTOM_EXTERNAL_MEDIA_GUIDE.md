@@ -640,5 +640,6 @@ External-audio upstream-friendly refactor + GitHub CI (2026-08-29):
 - `91cb5cb77` — `docs: update private fork maintenance guide`
 - `a1e389e5a` — `ci: randomize temporary debug signing credentials`
 - `0befc161c` — `docs: record private fork publication`
+- `063f6c596` — `ci: make upstream sync workflow discoverable`
 
 Bu küçük ve sıralı commit yapısı upstream rebase, review, cherry-pick ve gerektiğinde kontrollü rollback için korunmalıdır.
