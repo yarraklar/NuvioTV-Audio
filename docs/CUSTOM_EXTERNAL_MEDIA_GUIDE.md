@@ -638,5 +638,6 @@ External-audio upstream-friendly refactor + GitHub CI (2026-08-29):
 - `ef9e5a72b` — `ci: add APK build and safe upstream sync workflows`
 - `0094df5b4` — `ci: make debug signing setup noninteractive`
 - `91cb5cb77` — `docs: update private fork maintenance guide`
+- `a1e389e5a` — `ci: randomize temporary debug signing credentials`
 
 Bu küçük ve sıralı commit yapısı upstream rebase, review, cherry-pick ve gerektiğinde kontrollü rollback için korunmalıdır.
