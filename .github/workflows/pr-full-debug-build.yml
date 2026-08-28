@@ -13,16 +13,17 @@ permissions:
 
 concurrency:
   group: pr-full-debug-build-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   full-debug-build:
     name: Build fullDebug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       GRADLE_OPTS: >-
-        -Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m
-        -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=2
+        -Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1024m
+        -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=1
 
     steps:
       - name: Checkout
@@ -37,6 +38,20 @@ jobs:
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+
+      - name: Diagnose runner resources
+        run: |
+          echo "CPU:"
+          nproc
+          echo
+          echo "Memory:"
+          free -h
+          echo
+          echo "Disk:"
+          df -h .
+          echo
+          echo "Limits:"
+          ulimit -a
 
       - name: Prepare local properties
         env:
@@ -79,7 +94,23 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build fullDebug APK
-        run: ./gradlew :app:assembleFullDebug --stacktrace
+        run: |
+          set -euo pipefail
+
+          (
+            while true; do
+              echo "::group::Runner memory $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              free -h
+              awk '/MemTotal|MemAvailable|SwapTotal|SwapFree/ { print }' /proc/meminfo
+              ps -eo pid,ppid,%mem,rss,comm --sort=-rss | awk 'NR <= 12'
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
+          ./gradlew :app:assembleFullDebug --stacktrace --no-daemon --max-workers=1
 
       - name: Upload fullDebug APK
         uses: actions/upload-artifact@v4
