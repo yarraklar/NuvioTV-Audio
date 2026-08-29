@@ -17,6 +17,10 @@ concurrency:
 
 jobs:
   full-debug-build:
+    # Upstream Sync already runs targeted tests + assembleFullDebug on sync/upstream-dev.
+    # Skip the duplicate PR build for that one internal sync branch; keep push,
+    # manual, and normal feature PR validation unchanged.
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'sync/upstream-dev' }}
     name: Build fullDebug APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
