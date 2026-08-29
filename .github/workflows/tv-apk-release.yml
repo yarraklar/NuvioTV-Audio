@@ -1,0 +1,187 @@
+name: Publish TV APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional release tag. Leave empty to auto-generate one.
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tv-apk-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish installable TV APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GRADLE_OPTS: >-
+        -Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1024m
+        -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=1
+      LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+      LOCAL_DEV_PROPERTIES_BASE64: ${{ secrets.LOCAL_DEV_PROPERTIES_BASE64 }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Validate private release secrets
+        run: |
+          set -euo pipefail
+          missing=()
+
+          [ -n "$RELEASE_KEYSTORE_BASE64" ] || missing+=("NUVIO_RELEASE_KEYSTORE_BASE64")
+          [ -n "$RELEASE_KEY_ALIAS" ] || missing+=("NUVIO_RELEASE_KEY_ALIAS")
+          [ -n "$RELEASE_KEY_PASSWORD" ] || missing+=("NUVIO_RELEASE_KEY_PASSWORD")
+          [ -n "$RELEASE_STORE_PASSWORD" ] || missing+=("NUVIO_RELEASE_STORE_PASSWORD")
+          [ -n "$LOCAL_PROPERTIES_BASE64" ] || missing+=("LOCAL_PROPERTIES_BASE64")
+
+          if [ "${#missing[@]}" -ne 0 ]; then
+            printf 'Missing required GitHub Actions secret(s): %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
+
+      - name: Configure signing and local properties
+        run: |
+          set -euo pipefail
+
+          keystore_path="$RUNNER_TEMP/nuviotv-stable.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+
+          keytool -list \
+            -keystore "$keystore_path" \
+            -storepass "$RELEASE_STORE_PASSWORD" \
+            -alias "$RELEASE_KEY_ALIAS" >/dev/null
+
+          printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+
+          if [ -n "$LOCAL_DEV_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_DEV_PROPERTIES_BASE64" | base64 --decode > local.dev.properties
+          else
+            touch local.dev.properties
+          fi
+
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$keystore_path"
+            echo "NUVIO_RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build stable-signed fullDebug APKs
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleFullDebug --stacktrace --no-daemon --max-workers=1
+
+      - name: Prepare friendly release asset names
+        id: metadata
+        run: |
+          set -euo pipefail
+
+          version_name="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [ -z "$version_name" ]; then
+            version_name="custom"
+          fi
+
+          requested_tag="${{ inputs.tag }}"
+          if [ -n "$requested_tag" ]; then
+            release_tag="$requested_tag"
+          else
+            safe_version="$(printf '%s' "$version_name" | tr -cs 'A-Za-z0-9._-' '-')"
+            release_tag="custom-v${safe_version}-r${GITHUB_RUN_NUMBER}"
+          fi
+
+          mkdir -p release-assets
+
+          found=0
+          for apk in app/build/outputs/apk/full/debug/*.apk; do
+            [ -f "$apk" ] || continue
+            base="$(basename "$apk")"
+            case "$base" in
+              *arm64-v8a*) target="NuvioTV-Audio-arm64-v8a.apk" ;;
+              *armeabi-v7a*) target="NuvioTV-Audio-armeabi-v7a.apk" ;;
+              *x86_64*) target="NuvioTV-Audio-x86_64.apk" ;;
+              *x86*) target="NuvioTV-Audio-x86.apk" ;;
+              *universal*) target="NuvioTV-Audio-universal.apk" ;;
+              *) target="NuvioTV-Audio-${base}" ;;
+            esac
+            cp "$apk" "release-assets/$target"
+            found=$((found + 1))
+          done
+
+          if [ "$found" -eq 0 ]; then
+            echo "No APKs were produced." >&2
+            exit 1
+          fi
+
+          {
+            echo "tag=$release_tag"
+            echo "version=$version_name"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### TV APK release"
+            echo "- Tag: `$release_tag`"
+            echo "- App versionName: `$version_name`"
+            echo "- Signing: stable GitHub Actions key"
+            echo "- Assets:"
+            find release-assets -maxdepth 1 -type f -name '*.apk' -printf '  - %f\n' | sort
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact backup
+        uses: actions/upload-artifact@v6
+        with:
+          name: tv-apk-release-${{ steps.metadata.outputs.tag }}
+          path: release-assets/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+          VERSION_NAME: ${{ steps.metadata.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release tag $RELEASE_TAG already exists." >&2
+            exit 1
+          fi
+
+          gh release create "$RELEASE_TAG" release-assets/*.apk \
+            --target "$GITHUB_SHA" \
+            --title "NuvioTV Audio $VERSION_NAME" \
+            --generate-notes \
+            --latest
+
+          {
+            echo
+            echo "Release published successfully."
+            echo "For the simplest TV install, use `NuvioTV-Audio-universal.apk`."
+          } >> "$GITHUB_STEP_SUMMARY"
