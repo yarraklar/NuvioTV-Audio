@@ -77,18 +77,30 @@ jobs:
           previous_upstream="$(git merge-base "${custom_ref}" upstream/dev)"
           incoming_count="$(git rev-list --count "${previous_upstream}..${upstream_head}")"
 
+          upstream_gradle="$(git show upstream/dev:app/build.gradle.kts)"
+          upstream_version_name="$(printf '%s\n' "${upstream_gradle}" | sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)"
+          upstream_version_code="$(printf '%s\n' "${upstream_gradle}" | sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' | head -n 1)"
+          upstream_version_name="${upstream_version_name:-UNKNOWN}"
+          upstream_version_code="${upstream_version_code:-UNKNOWN}"
+
           {
             echo "### Upstream sync detection"
+            echo "- Upstream Nuvio version: **${upstream_version_name}**"
+            echo "- Upstream versionCode: **${upstream_version_code}**"
             echo "- Custom branch: `${CUSTOM_BRANCH}`"
             echo "- Previous upstream commit: `${previous_upstream}`"
-            echo "- Current upstream commit: `${upstream_head}`"
+            echo "- Current upstream/dev commit: `${upstream_head}`"
             echo "- Incoming commit count: `${incoming_count}`"
+            echo
+            echo "> Version name comes from the current `upstream/dev` tree. It can stay on the last released version while dev already contains unreleased fixes/features."
           } >> "${GITHUB_STEP_SUMMARY}"
 
           {
             echo "previous=${previous_upstream}"
             echo "new=${upstream_head}"
             echo "count=${incoming_count}"
+            echo "version_name=${upstream_version_name}"
+            echo "version_code=${upstream_version_code}"
           } >> "${GITHUB_OUTPUT}"
 
           if git merge-base --is-ancestor upstream/dev "${custom_ref}"; then
@@ -299,6 +311,8 @@ jobs:
           PREVIOUS_UPSTREAM: ${{ steps.detect.outputs.previous }}
           NEW_UPSTREAM: ${{ steps.detect.outputs.new }}
           INCOMING_COUNT: ${{ steps.detect.outputs.count }}
+          UPSTREAM_VERSION_NAME: ${{ steps.detect.outputs.version_name }}
+          UPSTREAM_VERSION_CODE: ${{ steps.detect.outputs.version_code }}
           BUILD_RESULT: ${{ steps.full_debug_build.outputs.result }}
           TARGETED_TEST_RESULT: ${{ steps.targeted_tests.outputs.result }}
         with:
@@ -310,9 +324,12 @@ jobs:
               marker,
               "## Upstream sync preflight",
               "",
+              `- Upstream Nuvio version: **${process.env.UPSTREAM_VERSION_NAME || "UNKNOWN"}**`,
+              `- Upstream versionCode: **${process.env.UPSTREAM_VERSION_CODE || "UNKNOWN"}**`,
               `- Previous upstream commit: \`${process.env.PREVIOUS_UPSTREAM}\``,
-              `- New upstream commit: \`${process.env.NEW_UPSTREAM}\``,
+              `- New upstream/dev commit: \`${process.env.NEW_UPSTREAM}\``,
               `- Incoming commit count: \`${process.env.INCOMING_COUNT}\``,
+              "- Note: the version name can still match the last public release even when upstream/dev already contains newer unreleased fixes/features.",
               `- Android build: **${process.env.BUILD_RESULT || "NOT RUN"}**`,
               `- External-audio targeted tests: **${process.env.TARGETED_TEST_RESULT || "NOT RUN"}**`,
               "- Merge conflicts: none detected by the sync job",
@@ -349,7 +366,7 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 pull_number: existing.number,
-                title: "sync: prepare upstream/dev update",
+                title: `sync: prepare upstream/dev ${process.env.UPSTREAM_VERSION_NAME || "update"}`,
                 body
               });
               core.info(`Updated sync PR #${existing.number}.`);
@@ -359,7 +376,7 @@ jobs:
                 repo: context.repo.repo,
                 head,
                 base,
-                title: "sync: prepare upstream/dev update",
+                title: `sync: prepare upstream/dev ${process.env.UPSTREAM_VERSION_NAME || "update"}`,
                 body
               });
               core.info(`Created sync PR #${created.data.number}.`);
