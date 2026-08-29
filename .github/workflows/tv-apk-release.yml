@@ -114,7 +114,11 @@ jobs:
             release_tag="$requested_tag"
           else
             safe_version="$(printf '%s' "$version_name" | tr -cs 'A-Za-z0-9._-' '-')"
-            release_tag="custom-v${safe_version}-r${GITHUB_RUN_NUMBER}"
+            if [[ "$safe_version" == *-* ]]; then
+              release_tag="v${safe_version}.custom.${GITHUB_RUN_NUMBER}"
+            else
+              release_tag="v${safe_version}-custom.${GITHUB_RUN_NUMBER}"
+            fi
           fi
 
           mkdir -p release-assets
