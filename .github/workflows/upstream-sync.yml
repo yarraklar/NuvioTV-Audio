@@ -24,6 +24,10 @@ jobs:
     name: Prepare upstream/dev sync branch
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      GRADLE_OPTS: >-
+        -Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1024m
+        -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=1
 
     steps:
       - name: Check out custom branch
@@ -41,6 +45,20 @@ jobs:
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+
+      - name: Diagnose runner resources
+        run: |
+          echo "CPU:"
+          nproc
+          echo
+          echo "Memory:"
+          free -h
+          echo
+          echo "Disk:"
+          df -h .
+          echo
+          echo "Limits:"
+          ulimit -a
 
       - name: Configure remotes and fetch refs
         run: |
@@ -203,7 +221,20 @@ jobs:
         if: steps.detect.outputs.changed == 'true'
         run: |
           set +e
-          ./gradlew :app:testFullDebugUnitTest --stacktrace \
+
+          (
+            while true; do
+              echo "::group::Runner memory during targeted tests $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              free -h
+              ps -eo pid,ppid,%mem,rss,comm --sort=-rss | awk 'NR <= 12'
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
+          ./gradlew :app:testFullDebugUnitTest --stacktrace --no-daemon --max-workers=1 \
             --tests 'com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrackJsonTest' \
             --tests 'com.nuvio.tv.custom.externalaudio.addon.ExternalAudioMapperTest' \
             --tests 'com.nuvio.tv.custom.externalaudio.addon.AddonMapperAudioResourceTest' \
@@ -226,12 +257,21 @@ jobs:
       - name: Build fullDebug APK
         id: full_debug_build
         if: steps.detect.outputs.changed == 'true'
-        env:
-          GRADLE_OPTS: >-
-            -Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1024m
-            -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=1
         run: |
           set +e
+
+          (
+            while true; do
+              echo "::group::Runner memory during APK build $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              free -h
+              ps -eo pid,ppid,%mem,rss,comm --sort=-rss | awk 'NR <= 12'
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
           ./gradlew :app:assembleFullDebug --stacktrace --no-daemon --max-workers=1
           status=$?
           if [ "${status}" -eq 0 ]; then
