@@ -24,6 +24,10 @@ jobs:
     name: Prepare upstream/dev sync branch
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      GRADLE_OPTS: >-
+        -Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1024m
+        -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=1
 
     steps:
       - name: Check out custom branch
@@ -41,6 +45,20 @@ jobs:
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+
+      - name: Diagnose runner resources
+        run: |
+          echo "CPU:"
+          nproc
+          echo
+          echo "Memory:"
+          free -h
+          echo
+          echo "Disk:"
+          df -h .
+          echo
+          echo "Limits:"
+          ulimit -a
 
       - name: Configure remotes and fetch refs
         run: |
@@ -141,36 +159,82 @@ jobs:
             touch local.dev.properties
           fi
 
-      - name: Prepare temporary CI signing config
+      - name: Prepare signing config
         if: steps.detect.outputs.changed == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
         run: |
           set -euo pipefail
-          ci_password="$(openssl rand -hex 24)"
-          keytool -genkeypair \
-            -v \
-            -keystore "${RUNNER_TEMP}/ci-debug.jks" \
-            -storepass "${ci_password}" \
-            -alias androiddebugkey \
-            -keypass "${ci_password}" \
-            -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -noprompt
 
-          {
-            echo "NUVIO_RELEASE_STORE_FILE=${RUNNER_TEMP}/ci-debug.jks"
-            echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
-            echo "NUVIO_RELEASE_KEY_PASSWORD=${ci_password}"
-            echo "NUVIO_RELEASE_STORE_PASSWORD=${ci_password}"
-          } >> "${GITHUB_ENV}"
+          if [ -n "${RELEASE_KEYSTORE_BASE64}" ] \
+            && [ -n "${RELEASE_KEY_ALIAS}" ] \
+            && [ -n "${RELEASE_KEY_PASSWORD}" ] \
+            && [ -n "${RELEASE_STORE_PASSWORD}" ]; then
+            keystore_path="${RUNNER_TEMP}/nuviotv-stable.jks"
+            printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
+            chmod 600 "${keystore_path}"
+
+            keytool -list \
+              -keystore "${keystore_path}" \
+              -storepass "${RELEASE_STORE_PASSWORD}" \
+              -alias "${RELEASE_KEY_ALIAS}" >/dev/null
+
+            {
+              echo "NUVIO_RELEASE_STORE_FILE=${keystore_path}"
+              echo "NUVIO_RELEASE_KEY_ALIAS=${RELEASE_KEY_ALIAS}"
+              echo "NUVIO_RELEASE_KEY_PASSWORD=${RELEASE_KEY_PASSWORD}"
+              echo "NUVIO_RELEASE_STORE_PASSWORD=${RELEASE_STORE_PASSWORD}"
+              echo "NUVIO_CI_SIGNING_MODE=stable"
+            } >> "${GITHUB_ENV}"
+
+            echo "Using stable GitHub Actions signing key for sync APKs." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            ci_password="$(openssl rand -hex 24)"
+            keytool -genkeypair \
+              -v \
+              -keystore "${RUNNER_TEMP}/ci-debug.jks" \
+              -storepass "${ci_password}" \
+              -alias androiddebugkey \
+              -keypass "${ci_password}" \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -noprompt
+
+            {
+              echo "NUVIO_RELEASE_STORE_FILE=${RUNNER_TEMP}/ci-debug.jks"
+              echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
+              echo "NUVIO_RELEASE_KEY_PASSWORD=${ci_password}"
+              echo "NUVIO_RELEASE_STORE_PASSWORD=${ci_password}"
+              echo "NUVIO_CI_SIGNING_MODE=temporary"
+            } >> "${GITHUB_ENV}"
+
+            echo "Stable signing secrets are incomplete; using a temporary CI key for sync validation." >> "${GITHUB_STEP_SUMMARY}"
+          fi
 
       - name: Run targeted external-audio tests
         id: targeted_tests
         if: steps.detect.outputs.changed == 'true'
         run: |
           set +e
-          ./gradlew :app:testFullDebugUnitTest --stacktrace \
+
+          (
+            while true; do
+              echo "::group::Runner memory during targeted tests $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              free -h
+              ps -eo pid,ppid,%mem,rss,comm --sort=-rss | awk 'NR <= 12'
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
+          ./gradlew :app:testFullDebugUnitTest --stacktrace --no-daemon --max-workers=1 \
             --tests 'com.nuvio.tv.custom.externalaudio.model.ExternalAudioTrackJsonTest' \
             --tests 'com.nuvio.tv.custom.externalaudio.addon.ExternalAudioMapperTest' \
             --tests 'com.nuvio.tv.custom.externalaudio.addon.AddonMapperAudioResourceTest' \
@@ -193,12 +257,21 @@ jobs:
       - name: Build fullDebug APK
         id: full_debug_build
         if: steps.detect.outputs.changed == 'true'
-        env:
-          GRADLE_OPTS: >-
-            -Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1024m
-            -Dfile.encoding=UTF-8 -Dorg.gradle.workers.max=1
         run: |
           set +e
+
+          (
+            while true; do
+              echo "::group::Runner memory during APK build $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              free -h
+              ps -eo pid,ppid,%mem,rss,comm --sort=-rss | awk 'NR <= 12'
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
           ./gradlew :app:assembleFullDebug --stacktrace --no-daemon --max-workers=1
           status=$?
           if [ "${status}" -eq 0 ]; then
