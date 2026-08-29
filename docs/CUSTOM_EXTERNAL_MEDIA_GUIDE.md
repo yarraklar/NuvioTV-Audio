@@ -488,15 +488,20 @@ PR oluşturma için workflow permissions'ı `contents: write` ve `pull-requests:
 
 ### GitHub Actions workflow'ları
 
-- `.github/workflows/pr-full-debug-build.yml`: custom branch'e `push`, `dev` veya custom branch hedefli `pull_request` ve `workflow_dispatch` event'lerinde çalışır. Temurin JDK 17 + Gradle cache kullanır, `:app:assembleFullDebug` çalıştırır, `$RUNNER_TEMP/ci-debug.jks` altında geçici signing key üretir ve `app/build/outputs/apk/full/debug/*.apk` içindeki tüm ABI/universal APK'ları `nuvio-full-debug-${{ github.sha }}` artifact'i olarak yükler. `contents: read` yeterlidir.
-- `.github/workflows/upstream-sync.yml`: schedule + `workflow_dispatch`; `upstream/dev` kontrolü, ayrı sync branch'i, conflict fail-closed davranışı, targeted test, `:app:assembleFullDebug`, APK artifact'i ve sync PR otomasyonunu yürütür. `contents: write` + `pull-requests: write` gerekir.
-- `.github/workflows/android-release.yml`: mevcut manual `workflow_dispatch` release akışıdır (`dry-run`/`draft`/`publish`). `:app:assembleFullRelease` çalıştırır; gerçek release key ve zorunlu local properties yoksa dry-run dışındaki modları durdurur. Bu görev yeni bir fake production release workflow eklemedi.
+- `.github/workflows/pr-full-debug-build.yml`: custom branch'e `push`, `dev` veya custom branch hedefli `pull_request` ve `workflow_dispatch` event'lerinde çalışır. Temurin JDK 17 + Gradle cache kullanır, `:app:assembleFullDebug --no-daemon --max-workers=1` çalıştırır ve runner kaynaklarını loglar. Dört stabil signing secret'ı eksiksizse private stabil keystore'u `$RUNNER_TEMP` altında decode edip update-edilebilir APK üretir; secret'lar eksikse yalnız CI doğrulaması için run-başı geçici key'e fail-safe fallback yapar. Tüm ABI/universal APK'ları artifact olarak yükler. `contents: read` yeterlidir.
+- `.github/workflows/upstream-sync.yml`: schedule + `workflow_dispatch`; `upstream/dev` kontrolü, ayrı sync branch'i, conflict fail-closed davranışı, targeted test, kaynak-sınırlı `:app:assembleFullDebug`, APK artifact'i ve sync PR otomasyonunu yürütür. `contents: write` + `pull-requests: write` gerekir.
+- `.github/workflows/tv-apk-release.yml`: manual `workflow_dispatch` ile stabil signing key + `LOCAL_PROPERTIES_BASE64` zorunlu olacak şekilde `:app:assembleFullDebug` üretir; APK'ları `NuvioTV-Audio-arm64-v8a.apk`, `NuvioTV-Audio-armeabi-v7a.apk`, `NuvioTV-Audio-x86.apk`, `NuvioTV-Audio-x86_64.apk` ve `NuvioTV-Audio-universal.apk` olarak yeniden adlandırır, artifact backup yükler ve aynı dosyaları GitHub Release asset'i olarak yayınlar. Tag verilmezse `custom-v<version>-r<run>` üretilir ve release latest olarak işaretlenir. TV'de en kolay genel seçim universal APK'dır.
+- `.github/workflows/android-release.yml`: upstream'ten gelen mevcut manual `workflow_dispatch` release akışıdır (`dry-run`/`draft`/`publish`). `:app:assembleFullRelease` ve upstream version-bump/release-note kurallarını kullanır. Kişisel TV APK dağıtımı için custom `tv-apk-release.yml` tercih edilir; böylece upstream release mekanizması gereksiz yere değiştirilmez.
+
+Private repository GitHub Release asset'leri anonim olarak indirilemez; TV tarayıcısında private repo erişimi için GitHub oturumu gerekir. Kaynağı private tutarken public, kimlik doğrulamasız sabit APK URL'si sağlanmaz.
 
 ### Signing
 
-PR/debug ve upstream-sync workflow'ları production key kullanmaz; her run'da `$RUNNER_TEMP` altında geçici bir JKS üretir. Bu imza yalnız CI doğrulama APK'sı içindir ve farklı run'lar arasında upgrade edilebilirlik garanti etmez.
+Stabil application update zinciri yalnız GitHub Secrets üzerinden yürütülür. Kullanılan secret isimleri: `NUVIO_RELEASE_KEYSTORE_BASE64`, `NUVIO_RELEASE_STORE_PASSWORD`, `NUVIO_RELEASE_KEY_ALIAS`, `NUVIO_RELEASE_KEY_PASSWORD`. Build-time app yapılandırması ayrıca `LOCAL_PROPERTIES_BASE64` ve isteğe bağlı `LOCAL_DEV_PROPERTIES_BASE64` ile sağlanır.
 
-Gerçek application update zinciri için yalnız GitHub Secrets kullanılmalıdır. Mevcut `android-release.yml` şu secret isimlerini kullanır: `NUVIO_RELEASE_KEYSTORE_BASE64`, `NUVIO_RELEASE_STORE_PASSWORD`, `NUVIO_RELEASE_KEY_ALIAS`, `NUVIO_RELEASE_KEY_PASSWORD`. Build için gereken lokal değerler ayrıca `LOCAL_PROPERTIES_BASE64` ve isteğe bağlı `LOCAL_DEV_PROPERTIES_BASE64` ile sağlanır. Keystore runner'da yalnız `$RUNNER_TEMP` altına decode edilir; JKS, parola veya token repository'ye commit edilmez. `local.properties` ve `nuviotv.jks` `.gitignore` kapsamındadır.
+`pr-full-debug-build.yml`, dört signing secret'ı eksiksiz olduğunda stabil key ile installable/updateable Full Debug APK üretir; herhangi biri eksikse geçici CI key'e döner ve bu APK mevcut stabil kurulumun üstüne update olarak kurulamaz. `tv-apk-release.yml` ise fallback yapmaz: stabil signing secret'ları ve `LOCAL_PROPERTIES_BASE64` eksikse release'i fail-closed durdurur.
+
+Keystore runner'da yalnız `$RUNNER_TEMP` altına decode edilir; JKS, parola veya token repository'ye commit edilmez. `local.properties` ve `nuviotv.jks` `.gitignore` kapsamındadır.
 
 ## 12. Conflict risk haritası
 
@@ -644,5 +649,9 @@ External-audio upstream-friendly refactor + GitHub CI (2026-08-29):
 - `063f6c596` — `ci: make upstream sync workflow discoverable`
 - `c37a97da5` — `docs: record private fork publication hash`
 - `fa60414f0` — `docs: record workflow discovery verification [skip ci]`
+- `eeb3ae42e` — `ci: stabilize full debug build runner usage`
+- `620f2903c` — `ci: align upstream sync build resource limits`
+- `0c2cd8a4c` — `ci: prefer stable signing for installable debug APKs`
+- `c2365ed0c` — `ci: add stable-signed TV APK release workflow`
 
 Bu küçük ve sıralı commit yapısı upstream rebase, review, cherry-pick ve gerektiğinde kontrollü rollback için korunmalıdır.
