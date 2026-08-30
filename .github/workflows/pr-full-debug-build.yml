@@ -1,8 +1,6 @@
 name: PR Full Debug Build
 
 on:
-  push:
-    branches: [feature/external-audio-poc]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [dev, feature/external-audio-poc]
@@ -18,8 +16,9 @@ concurrency:
 jobs:
   full-debug-build:
     # Upstream Sync already runs targeted tests + assembleFullDebug on sync/upstream-dev.
-    # Skip the duplicate PR build for that one internal sync branch; keep push,
-    # manual, and normal feature PR validation unchanged.
+    # Skip the duplicate PR build for that one internal sync branch.
+    # Direct pushes to the custom branch do not trigger this workflow; normal
+    # feature PR validation and manual runs remain available.
     if: ${{ github.event_name != 'pull_request' || github.head_ref != 'sync/upstream-dev' }}
     name: Build fullDebug APK
     runs-on: ubuntu-latest
