@@ -151,8 +151,8 @@ jobs:
 
           {
             echo "### TV APK release"
-            echo "- Tag: `$release_tag`"
-            echo "- App versionName: `$version_name`"
+            echo "- Tag: $release_tag"
+            echo "- App versionName: $version_name"
             echo "- Signing: stable GitHub Actions key"
             echo "- Assets:"
             find release-assets -maxdepth 1 -type f -name '*.apk' -printf '  - %f\n' | sort
@@ -178,7 +178,7 @@ jobs:
               echo "## Upstream Nuvio"
               echo
               echo "This custom build tracks Nuvio upstream development."
-              echo "Official Nuvio release notes for `$VERSION_NAME` are not available yet."
+              echo "Official Nuvio release notes for $VERSION_NAME are not available yet."
             } > "$notes_file"
           fi
 
@@ -197,9 +197,9 @@ jobs:
           {
             echo
             if [ "$source" = "official" ]; then
-              echo "Official Nuvio `$VERSION_NAME` release notes copied into this release."
+              echo "Official Nuvio $VERSION_NAME release notes copied into this release."
             else
-              echo "Official Nuvio `$VERSION_NAME` release notes were not available; fallback notes were used."
+              echo "Official Nuvio $VERSION_NAME release notes were not available; fallback notes were used."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
