@@ -158,6 +158,51 @@ jobs:
             find release-assets -maxdepth 1 -type f -name '*.apk' -printf '  - %f\n' | sort
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Prepare release notes
+        id: release_notes
+        env:
+          VERSION_NAME: ${{ steps.metadata.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          official_repo="NuvioMedia/NuvioTV"
+          source="fallback"
+
+          if official_notes="$(gh api "repos/$official_repo/releases/tags/$VERSION_NAME" --jq '.body // ""' 2>/dev/null)" \
+            && [ -n "$(printf '%s' "$official_notes" | tr -d '[:space:]')" ]; then
+            printf '%s\n' "$official_notes" > "$notes_file"
+            source="official"
+          else
+            {
+              echo "## Upstream Nuvio"
+              echo
+              echo "This custom build tracks Nuvio upstream development."
+              echo "Official Nuvio release notes for `$VERSION_NAME` are not available yet."
+            } > "$notes_file"
+          fi
+
+          {
+            echo
+            echo "## NuvioTV Audio"
+            echo
+            echo "- Custom external-audio integration preserved."
+          } >> "$notes_file"
+
+          {
+            echo "notes_file=$notes_file"
+            echo "source=$source"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo
+            if [ "$source" = "official" ]; then
+              echo "Official Nuvio `$VERSION_NAME` release notes copied into this release."
+            else
+              echo "Official Nuvio `$VERSION_NAME` release notes were not available; fallback notes were used."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload APK artifact backup
         uses: actions/upload-artifact@v6
         with:
@@ -170,6 +215,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
           VERSION_NAME: ${{ steps.metadata.outputs.version }}
+          RELEASE_NOTES_FILE: ${{ steps.release_notes.outputs.notes_file }}
         run: |
           set -euo pipefail
 
@@ -181,7 +227,7 @@ jobs:
           gh release create "$RELEASE_TAG" release-assets/*.apk \
             --target "$GITHUB_SHA" \
             --title "NuvioTV Audio $VERSION_NAME" \
-            --generate-notes \
+            --notes-file "$RELEASE_NOTES_FILE" \
             --latest
 
           {
