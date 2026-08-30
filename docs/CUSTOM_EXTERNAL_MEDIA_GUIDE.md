@@ -660,5 +660,6 @@ External-audio upstream-friendly refactor + GitHub CI (2026-08-29):
 - `1d0f4e0f2` — `ci: skip duplicate upstream sync PR build [skip ci]`
 - `155264f19` — `ci: stop full debug build on custom branch pushes [skip ci]`
 - `7553c33d2` — `ci: mirror official Nuvio notes into TV releases [skip ci]`
+- `9e56075fb` — `ci: make TV release summaries shell-safe [skip ci]`
 
 Bu küçük ve sıralı commit yapısı upstream rebase, review, cherry-pick ve gerektiğinde kontrollü rollback için korunmalıdır.
