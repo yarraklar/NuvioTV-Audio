@@ -414,7 +414,7 @@ jobs:
               base,
               per_page: 100
             });
-            const existing = pulls.find((pull) => pull.body?.includes(marker));
+            const existing = pulls.find((pull) => pull.body?.includes(marker)) ?? pulls[0];
 
             if (existing) {
               await github.rest.pulls.update({
