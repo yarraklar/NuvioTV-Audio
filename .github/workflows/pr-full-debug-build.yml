@@ -132,6 +132,11 @@ jobs:
             echo "Stable signing secrets are incomplete; using a temporary CI key." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Test updater
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.updater.*' --stacktrace --no-daemon --max-workers=1
+
       - name: Build fullDebug APK
         run: |
           set -euo pipefail
