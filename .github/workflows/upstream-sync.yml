@@ -3,10 +3,6 @@ run-name: Prepare upstream sync PR (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/external-audio-poc]
-    paths:
-      - .github/workflows/upstream-sync.yml
   schedule:
     - cron: "17 */6 * * *"
 
