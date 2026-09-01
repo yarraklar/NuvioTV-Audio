@@ -4,7 +4,7 @@ run-name: Prepare upstream sync PR (${{ github.ref_name }})
 on:
   workflow_dispatch:
   pull_request:
-    types: [opened]
+    types: [opened, synchronize]
     branches: [feature/external-audio-poc]
   schedule:
     - cron: "17 */6 * * *"
@@ -154,24 +154,29 @@ jobs:
             mapfile -t conflicts < <(git diff --name-only --diff-filter=U | sort)
             local expected_conflicts=("${workflow_file}" "${stream_file}")
 
-            if [ "${upstream_head}" != "${expected_upstream}" ]               || [ "${#conflicts[@]}" -ne 2 ]               || [ "${conflicts[0]}" != "${expected_conflicts[0]}" ]               || [ "${conflicts[1]}" != "${expected_conflicts[1]}" ]; then
+            if [ "${upstream_head}" != "${expected_upstream}" ] \
+              || [ "${#conflicts[@]}" -ne 2 ] \
+              || [ "${conflicts[0]}" != "${expected_conflicts[0]}" ] \
+              || [ "${conflicts[1]}" != "${expected_conflicts[1]}" ]; then
               report_conflict
             fi
 
-            cp "${RUNNER_TEMP}/resolved-pr-full-debug-build.yml" "${workflow_file}"
             cp "${RUNNER_TEMP}/resolved-StreamScreenViewModel.kt" "${stream_file}"
-            git add "${workflow_file}" "${stream_file}"
+            git add "${stream_file}"
+
+            # Keep every fork-owned workflow exactly as it exists on the custom
+            # branch. Besides preserving our CI policy, this avoids requiring the
+            # Actions token to write upstream workflow-file changes.
+            git checkout "origin/${CUSTOM_BRANCH}" -- .github/workflows
 
             if git diff --name-only --diff-filter=U | grep -q .; then
               report_conflict
             fi
 
-            git commit --no-edit
             {
               echo
-              echo "Known upstream conflict for ${expected_upstream} was resolved with the reviewed combined versions of:"
-              echo "- ${workflow_file}"
-              echo "- ${stream_file}"
+              echo "Known upstream conflict for ${expected_upstream} was resolved with the reviewed combined StreamScreenViewModel."
+              echo "Fork-owned .github/workflows files were preserved from ${CUSTOM_BRANCH}."
               echo "All other files kept Git's normal merge result."
             } >> "${GITHUB_STEP_SUMMARY}"
           }
@@ -184,17 +189,23 @@ jobs:
             git switch --create "${SYNC_BRANCH}" "origin/${CUSTOM_BRANCH}"
           fi
 
-          cp ".github/workflows/pr-full-debug-build.yml" "${RUNNER_TEMP}/resolved-pr-full-debug-build.yml"
           cp "app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt" "${RUNNER_TEMP}/resolved-StreamScreenViewModel.kt"
 
           set +e
-          git merge --no-edit --no-ff upstream/dev
+          git merge --no-edit --no-ff --no-commit upstream/dev
           upstream_merge_status=$?
           set -e
           if [ "${upstream_merge_status}" -ne 0 ]; then
             resolve_known_upstream_conflict
+          else
+            git checkout "origin/${CUSTOM_BRANCH}" -- .github/workflows
           fi
 
+          if git diff --name-only --diff-filter=U | grep -q .; then
+            report_conflict
+          fi
+
+          git commit --no-edit
           git push --set-upstream origin "${SYNC_BRANCH}"
 
       - name: Prepare local properties
