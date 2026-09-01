@@ -3,6 +3,10 @@ run-name: Prepare upstream sync PR (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/external-audio-poc]
+    paths:
+      - .github/workflows/upstream-sync.yml
   schedule:
     - cron: "17 */6 * * *"
 
@@ -141,6 +145,38 @@ jobs:
             fi
           }
 
+          resolve_known_upstream_conflict() {
+            local upstream_head
+            upstream_head="$(git rev-parse upstream/dev)"
+            local expected_upstream="2aaff40b03299304ccefdfc0c4af5b23d2a4e5d6"
+            local workflow_file=".github/workflows/pr-full-debug-build.yml"
+            local stream_file="app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt"
+
+            mapfile -t conflicts < <(git diff --name-only --diff-filter=U | sort)
+            local expected_conflicts=("${workflow_file}" "${stream_file}")
+
+            if [ "${upstream_head}" != "${expected_upstream}" ]               || [ "${#conflicts[@]}" -ne 2 ]               || [ "${conflicts[0]}" != "${expected_conflicts[0]}" ]               || [ "${conflicts[1]}" != "${expected_conflicts[1]}" ]; then
+              report_conflict
+            fi
+
+            cp "${RUNNER_TEMP}/resolved-pr-full-debug-build.yml" "${workflow_file}"
+            cp "${RUNNER_TEMP}/resolved-StreamScreenViewModel.kt" "${stream_file}"
+            git add "${workflow_file}" "${stream_file}"
+
+            if git diff --name-only --diff-filter=U | grep -q .; then
+              report_conflict
+            fi
+
+            git commit --no-edit
+            {
+              echo
+              echo "Known upstream conflict for ${expected_upstream} was resolved with the reviewed combined versions of:"
+              echo "- ${workflow_file}"
+              echo "- ${stream_file}"
+              echo "All other files kept Git's normal merge result."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          }
+
           if git ls-remote --exit-code --heads origin "refs/heads/${SYNC_BRANCH}" >/dev/null 2>&1; then
             git fetch --no-tags origin "${SYNC_BRANCH}"
             git switch --create "${SYNC_BRANCH}" --track "origin/${SYNC_BRANCH}"
@@ -149,7 +185,17 @@ jobs:
             git switch --create "${SYNC_BRANCH}" "origin/${CUSTOM_BRANCH}"
           fi
 
-          merge_or_stop upstream/dev
+          cp ".github/workflows/pr-full-debug-build.yml" "${RUNNER_TEMP}/resolved-pr-full-debug-build.yml"
+          cp "app/src/main/java/com/nuvio/tv/ui/screens/stream/StreamScreenViewModel.kt" "${RUNNER_TEMP}/resolved-StreamScreenViewModel.kt"
+
+          set +e
+          git merge --no-edit --no-ff upstream/dev
+          upstream_merge_status=$?
+          set -e
+          if [ "${upstream_merge_status}" -ne 0 ]; then
+            resolve_known_upstream_conflict
+          fi
+
           git push --set-upstream origin "${SYNC_BRANCH}"
 
       - name: Prepare local properties
@@ -257,7 +303,8 @@ jobs:
             --tests 'com.nuvio.tv.custom.externalaudio.media3.ExternalAudioFailurePolicyTest' \
             --tests 'com.nuvio.tv.custom.externalaudio.session.ExternalAudioAddonSessionTest' \
             --tests 'com.nuvio.tv.core.di.NetworkLoggingSanitizationTest' \
-            --tests 'com.nuvio.tv.ui.screens.player.PlayerMediaSourceFactoryTest'
+            --tests 'com.nuvio.tv.ui.screens.player.PlayerMediaSourceFactoryTest' \
+            --tests 'com.nuvio.tv.updater.*'
           status=$?
           if [ "${status}" -eq 0 ]; then
             echo "result=PASS" >> "${GITHUB_OUTPUT}"
@@ -295,6 +342,7 @@ jobs:
 
       - name: Upload sync-branch APKs
         if: steps.detect.outputs.changed == 'true' && steps.full_debug_build.outputs.result == 'PASS'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: nuvio-upstream-sync-full-debug-${{ github.run_id }}
