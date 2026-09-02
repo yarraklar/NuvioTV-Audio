@@ -755,6 +755,8 @@
     <string name="audio_enable_downmix_subtitle">FFmpeg downmix yolunu kullanır. Uygulama kod çözücülerini (FFmpeg) tercih et seçeneğini gerektirir. Devre dışı bırakıldığında ses önceki Android/cihaz yolunu takip eder.</string>
     <string name="audio_tunneled">Tünelli Oynatma</string>
     <string name="audio_tunneled_sub">Donanım seviyesinde ses/video senkronizasyonu. Bazı Android TV cihazlarında performansı artırabilir</string>
+    <string name="audio_addon_share_stream_context_title">Akış ayrıntılarını ses eklentileriyle paylaş</string>
+    <string name="audio_addon_share_stream_context_subtitle">Eşleşen sesi bulabilmeleri için seçili akışın adresini, dosya adını, boyutunu ve hash değerini yalnızca yüklü ses eklentilerine gönderir</string>
     <string name="audio_force_optical_passthrough">AC-3 Dönüştürmeyi Zorla (Optik/SPDIF)</string>
     <string name="audio_force_optical_passthrough_sub">Çok kanallı ses biçimlerini (TrueHD, DTS, AAC vb.) optik/SPDIF bağlantıları için gerçek zamanlı olarak Dolby Digital 5.1\'e dönüştürür.</string>
     <!-- DV7 Handling Mode -->

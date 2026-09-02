@@ -22,6 +22,7 @@ import com.nuvio.tv.data.local.MDBListSettingsDataStore
 import com.nuvio.tv.data.local.StreamLinkCacheDataStore
 import com.nuvio.tv.data.local.StreamBadgeSettingsDataStore
 import com.nuvio.tv.data.repository.ParentalGuideRepository
+import com.nuvio.tv.data.repository.ExternalAudioRepository
 import com.nuvio.tv.data.repository.MDBListRepository
 import com.nuvio.tv.data.repository.SkipIntroRepository
 import com.nuvio.tv.data.repository.TraktEpisodeMappingService
@@ -54,6 +55,7 @@ class PlayerViewModel @Inject constructor(
     private val metaRepository: MetaRepository,
     private val streamRepository: StreamRepository,
     private val addonRepository: AddonRepository,
+    private val externalAudioRepository: ExternalAudioRepository,
     private val pluginManager: PluginManager,
     private val subtitleRepository: com.nuvio.tv.domain.repository.SubtitleRepository,
     private val parentalGuideRepository: ParentalGuideRepository,
@@ -108,6 +110,7 @@ class PlayerViewModel @Inject constructor(
         metaRepository = metaRepository,
         streamRepository = streamRepository,
         addonRepository = addonRepository,
+        externalAudioRepository = externalAudioRepository,
         pluginManager = pluginManager,
         subtitleRepository = subtitleRepository,
         parentalGuideRepository = parentalGuideRepository,

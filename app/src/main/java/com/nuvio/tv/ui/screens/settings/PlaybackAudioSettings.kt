@@ -74,6 +74,7 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
     onSetSkipSilence: (Boolean) -> Unit,
     onSetRememberAudioDelayPerDevice: (Boolean) -> Unit,
     onSetTunnelingEnabled: (Boolean) -> Unit,
+    onSetAudioAddonShareStreamContextEnabled: (Boolean) -> Unit,
     onSetForceOpticalPassthrough: (Boolean) -> Unit,
     onSetDv5ToDv81Enabled: (Boolean) -> Unit,
     onSetDv7ToDv81PreserveMappingEnabled: (Boolean) -> Unit,
@@ -261,6 +262,18 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
                 onCheckedChange = onSetTunnelingEnabled,
                 onFocused = onItemFocused,
                 enabled = enabled && playerSettings.isTunnelingCompatible
+            )
+        }
+
+        item(key = "audio_addon_share_stream_context") {
+            ToggleSettingsItem(
+                icon = Icons.Default.Tune,
+                title = stringResource(R.string.audio_addon_share_stream_context_title),
+                subtitle = stringResource(R.string.audio_addon_share_stream_context_subtitle),
+                isChecked = playerSettings.audioAddonShareStreamContextEnabled,
+                onCheckedChange = onSetAudioAddonShareStreamContextEnabled,
+                onFocused = onItemFocused,
+                enabled = enabled
             )
         }
 
