@@ -203,15 +203,6 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload APK artifact backup
-        continue-on-error: true
-        uses: actions/upload-artifact@v6
-        with:
-          name: tv-apk-release-${{ steps.metadata.outputs.tag }}
-          path: release-assets/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Publish GitHub Release
         env:
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
