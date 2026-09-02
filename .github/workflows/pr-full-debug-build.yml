@@ -151,10 +151,10 @@ jobs:
 
           ./gradlew :app:assembleFullDebug --stacktrace --no-daemon --max-workers=1
 
-      - name: Upload fullDebug APK
+      - name: Upload universal fullDebug APK
         uses: actions/upload-artifact@v6
         with:
-          name: nuvio-full-debug-${{ github.sha }}
-          path: app/build/outputs/apk/full/debug/*.apk
+          name: nuvio-full-debug-universal-${{ github.sha }}
+          path: app/build/outputs/apk/full/debug/*universal*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
