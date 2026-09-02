@@ -43,7 +43,7 @@ jobs:
             touch local.dev.properties
           fi
       - name: Run updater unit tests
-        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.updater.*' --stacktrace
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.updater.*' --tests 'com.nuvio.tv.data.repository.ExternalAudioRepositoryTest' --stacktrace
 
   full-debug-build:
     name: Build fullDebug APK
