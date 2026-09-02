@@ -347,15 +347,15 @@ jobs:
           fi
           exit 0
 
-      - name: Upload sync-branch APKs
+      - name: Upload sync-branch universal APK
         if: steps.detect.outputs.changed == 'true' && steps.full_debug_build.outputs.result == 'PASS'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: nuvio-upstream-sync-full-debug-${{ github.run_id }}
-          path: app/build/outputs/apk/full/debug/*.apk
+          name: nuvio-upstream-sync-universal-${{ github.run_id }}
+          path: app/build/outputs/apk/full/debug/*universal*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
       - name: Create or update sync PR
         if: steps.detect.outputs.changed == 'true'
