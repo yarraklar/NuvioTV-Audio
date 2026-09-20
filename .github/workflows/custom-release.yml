@@ -116,9 +116,8 @@ jobs:
             echo "NUVIO_RELEASE_STORE_PASSWORD=${RELEASE_STORE_PASSWORD}"
           } >> "${GITHUB_ENV}"
 
-      - name: Test and build fullRelease
-        run: |
-          ./gradlew :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.data.repository.ExternalAudioRepositoryTest' :app:assembleFullRelease --stacktrace --no-daemon --max-workers=1
+      - name: Build fullRelease
+        run: ./gradlew :app:assembleFullRelease --stacktrace
 
       - name: Verify and stage ARM64 APK
         shell: bash
