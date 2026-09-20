@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - custom/nuvio-1.0.0-audio
+      - custom/nuvio-1.0.0-audio-fast
   workflow_dispatch:
     inputs:
       tag:
