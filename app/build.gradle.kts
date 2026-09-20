@@ -85,6 +85,7 @@ val targetAbi = providers.gradleProperty("targetAbi").orNull
     ?.trim()
     ?.takeIf { it.isNotBlank() }
     ?.also { require(it in supportedAbis) { "targetAbi must be one of: ${supportedAbis.joinToString()}" } }
+val usePrebuiltDoviBridge = truthy(providers.gradleProperty("usePrebuiltDoviBridge").orNull)
 val skipReleaseMinify = truthy(providers.gradleProperty("skipMinify").orNull)
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
 val useLocalFfmpegDecoder = truthy(
@@ -134,7 +135,7 @@ android {
         buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
         buildConfigField("boolean", "DOVI_NATIVE_ENABLED", enableDoviNative.toString())
         buildConfigField("boolean", "DOVI_EXTRACTOR_HOOK_READY", doviExtractorHookReady.toString())
-        if (enableDoviNative) {
+        if (enableDoviNative && !usePrebuiltDoviBridge) {
             externalNativeBuild {
                 cmake {
                     arguments(
@@ -185,7 +186,7 @@ android {
         }
     }
 
-    if (enableDoviNative) {
+    if (enableDoviNative && !usePrebuiltDoviBridge) {
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")
