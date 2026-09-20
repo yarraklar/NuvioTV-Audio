@@ -111,9 +111,7 @@ android {
         minSdk = 24
         targetSdk = 36
         ndk {
-            if (targetAbi == null) {
-                abiFilters.addAll(supportedAbis)
-            } else {
+            if (targetAbi != null) {
                 abiFilters.add(targetAbi)
             }
         }
@@ -286,12 +284,10 @@ android {
 
     splits {
         abi {
-            isEnable = !buildingAppBundle
+            isEnable = !buildingAppBundle && targetAbi == null
             reset()
             if (targetAbi == null) {
                 include(*supportedAbis.toTypedArray())
-            } else {
-                include(targetAbi)
             }
             isUniversalApk = targetAbi == null
         }
