@@ -1,0 +1,30 @@
+name: Sync upstream dev
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-dev
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Mirror upstream dev
+        shell: bash
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/NuvioMedia/NuvioTV.git
+          git fetch --no-tags upstream dev
+          git push --force origin upstream/dev:refs/heads/sync/upstream-dev
