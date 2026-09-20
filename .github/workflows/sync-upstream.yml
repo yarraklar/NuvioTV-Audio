@@ -27,4 +27,11 @@ jobs:
           set -euo pipefail
           git remote add upstream https://github.com/NuvioMedia/NuvioTV.git
           git fetch --no-tags upstream dev
-          git push --force origin upstream/dev:refs/heads/sync/upstream-dev
+          git checkout --detach upstream/dev
+          # Keep upstream CI out of the tracking branch: this fork owns its
+          # workflows on Nuvio-Audio, and GITHUB_TOKEN cannot modify theirs.
+          git rm -r --ignore-unmatch .github/workflows
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "sync: mirror upstream dev without workflows"
+          git push --force origin HEAD:refs/heads/sync/upstream-dev
