@@ -110,6 +110,13 @@ android {
         applicationId = "com.nuvio.tv"
         minSdk = 24
         targetSdk = 36
+        ndk {
+            if (targetAbi == null) {
+                abiFilters.addAll(supportedAbis)
+            } else {
+                abiFilters.add(targetAbi)
+            }
+        }
         versionCode = 1062
         versionName = "1.0.0"
 
