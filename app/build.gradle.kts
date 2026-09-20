@@ -85,6 +85,7 @@ val targetAbi = providers.gradleProperty("targetAbi").orNull
     ?.trim()
     ?.takeIf { it.isNotBlank() }
     ?.also { require(it in supportedAbis) { "targetAbi must be one of: ${supportedAbis.joinToString()}" } }
+val skipReleaseMinify = truthy(providers.gradleProperty("skipMinify").orNull)
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
 val useLocalFfmpegDecoder = truthy(
     providers.gradleProperty("useLocalFfmpegDecoder").orNull
@@ -225,8 +226,8 @@ android {
             buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = !skipReleaseMinify
+            isShrinkResources = !skipReleaseMinify
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
