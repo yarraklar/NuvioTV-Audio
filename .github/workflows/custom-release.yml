@@ -117,8 +117,20 @@ jobs:
             echo "NUVIO_RELEASE_STORE_PASSWORD=${RELEASE_STORE_PASSWORD}"
           } >> "${GITHUB_ENV}"
 
+      - name: Prepare official libdovi bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          official_apk="${RUNNER_TEMP}/nuvio-1.0.0-arm64.apk"
+          curl -fsSL --retry 3 --retry-delay 2 \
+            -o "${official_apk}" \
+            https://github.com/NuvioMedia/NuvioTV/releases/download/1.0.0/app-full-arm64-v8a-release.apk
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          unzip -p "${official_apk}" lib/arm64-v8a/libdovi_bridge.so > app/src/main/jniLibs/arm64-v8a/libdovi_bridge.so
+          test -s app/src/main/jniLibs/arm64-v8a/libdovi_bridge.so
+
       - name: Build fullRelease
-        run: ./gradlew :app:assembleFullRelease -PtargetAbi=arm64-v8a -PskipMinify=true -x lintVitalAnalyzeFullRelease -x lintVitalFullRelease --stacktrace
+        run: ./gradlew :app:assembleFullRelease -PtargetAbi=arm64-v8a -PskipMinify=true -PusePrebuiltDoviBridge=true -x lintVitalAnalyzeFullRelease -x lintVitalFullRelease --stacktrace
 
       - name: Verify and stage ARM64 APK
         shell: bash
