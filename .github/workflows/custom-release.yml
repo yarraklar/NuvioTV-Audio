@@ -107,7 +107,7 @@ jobs:
             fi
           done
 
-          keytool -list +            -keystore "${keystore_path}" +            -storepass "${RELEASE_STORE_PASSWORD}" +            -alias "${RELEASE_KEY_ALIAS}" >/dev/null
+          keytool -list -keystore "${keystore_path}" -storepass "${RELEASE_STORE_PASSWORD}" -alias "${RELEASE_KEY_ALIAS}" >/dev/null
 
           {
             echo "NUVIO_RELEASE_STORE_FILE=${keystore_path}"
@@ -118,7 +118,7 @@ jobs:
 
       - name: Test and build fullRelease
         run: |
-          ./gradlew +            :app:testFullReleaseUnitTest +            --tests 'com.nuvio.tv.data.repository.ExternalAudioRepositoryTest' +            :app:assembleFullRelease +            --stacktrace --no-daemon --max-workers=1
+          ./gradlew :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.data.repository.ExternalAudioRepositoryTest' :app:assembleFullRelease --stacktrace --no-daemon --max-workers=1
 
       - name: Verify and stage ARM64 APK
         shell: bash
@@ -142,5 +142,5 @@ jobs:
         if: inputs.tag != ''
         shell: bash
         run: |
-          gh release create "${{ inputs.tag }}" +            dist/Nuvio-Audio-1.0.0-arm64-v8a.apk +            --target "${GITHUB_SHA}" +            --title "Nuvio Audio 1.0.0" +            --notes "Nuvio 1.0.0 base with late-arriving external-audio addon support."
+          gh release create "${{ inputs.tag }}" dist/Nuvio-Audio-1.0.0-arm64-v8a.apk --target "${GITHUB_SHA}" --title "Nuvio Audio 1.0.0" --notes "Nuvio 1.0.0 base with late-arriving external-audio addon support."
 
