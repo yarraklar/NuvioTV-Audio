@@ -1,6 +1,9 @@
 name: Build Nuvio Audio Release
 
 on:
+  push:
+    branches:
+      - custom/nuvio-1.0.0-audio
   workflow_dispatch:
     inputs:
       tag:
@@ -140,3 +143,4 @@ jobs:
         shell: bash
         run: |
           gh release create "${{ inputs.tag }}" +            dist/Nuvio-Audio-1.0.0-arm64-v8a.apk +            --target "${GITHUB_SHA}" +            --title "Nuvio Audio 1.0.0" +            --notes "Nuvio 1.0.0 base with late-arriving external-audio addon support."
+
