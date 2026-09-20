@@ -43,6 +43,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.diagnostics.SentryNetworkBreadcrumbInterceptor
+import com.nuvio.tv.data.repository.EXTERNAL_AUDIO_READ_TIMEOUT_MS
 import java.io.File
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -334,6 +335,39 @@ object NetworkModule {
     @Singleton
     fun provideAddonApi(retrofit: Retrofit): AddonApi =
         retrofit.create(AddonApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("externalAudio")
+    fun provideExternalAudioOkHttpClient(okHttpClient: OkHttpClient): OkHttpClient =
+        okHttpClient.newBuilder()
+            .apply {
+                // Stream URLs may contain short-lived credentials. The regular
+                // debug logger must never print external-audio request URLs.
+                interceptors().removeAll { it is HttpLoggingInterceptor }
+            }
+            .cache(null)
+            .readTimeout(EXTERNAL_AUDIO_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .build()
+
+    @Provides
+    @Singleton
+    @Named("externalAudio")
+    fun provideExternalAudioRetrofit(
+        @Named("externalAudio") okHttpClient: OkHttpClient,
+        moshi: Moshi
+    ): Retrofit = Retrofit.Builder()
+        .baseUrl("https://placeholder.nuvio.tv/")
+        .client(okHttpClient)
+        .addConverterFactory(MoshiConverterFactory.create(moshi))
+        .build()
+
+    @Provides
+    @Singleton
+    @Named("externalAudio")
+    fun provideExternalAudioApi(
+        @Named("externalAudio") retrofit: Retrofit
+    ): AddonApi = retrofit.create(AddonApi::class.java)
 
     @Provides
     @Singleton

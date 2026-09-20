@@ -163,6 +163,7 @@ internal fun PlayerRuntimeController.initializePlayer(
 
     scope.launch {
         try {
+            resetExternalAudio()
             if (allowEngineFailover) {
                 startupEngineFailoverTriggered = false
             }
@@ -1221,6 +1222,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                                 is PlayerStartupPlaybackPolicy.ReadyAction.TunneledFirstReady -> {
                                     mediaSourceFactory.unlockStartupPrefetch()
                                     playbackAnalyticsDiagnostics.onSyntheticFirstFrame(this@apply)
+                                    startExternalAudioDiscovery()
                                     if (_uiState.value.postPlayDismissedForCurrentEpisode) {
                                         _uiState.update { it.copy(postPlayDismissedForCurrentEpisode = false) }
                                     }
@@ -1367,6 +1369,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         val isFirstFrame = !hasRenderedFirstFrame  // capture BEFORE flipping
                         hasRenderedFirstFrame = true
                         mediaSourceFactory.unlockStartupPrefetch()
+                        startExternalAudioDiscovery()
                         if (isFirstFrame && _uiState.value.postPlayDismissedForCurrentEpisode) {
                             _uiState.update { it.copy(postPlayDismissedForCurrentEpisode = false) }
                         }

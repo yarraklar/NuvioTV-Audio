@@ -494,6 +494,10 @@ internal fun PlayerRuntimeController.maybeRestorePendingAudioSelectionAfterSubti
     val targetLang = normalizeTrackMatchValue(pending.language)
     val targetName = normalizeTrackMatchValue(pending.name)
 
+    val trackIdIndex = pending.trackId?.let { targetId ->
+        audioTracks.indexOfFirst { it.trackId == targetId }
+    } ?: -1
+
     fun languageMatches(trackLanguage: String?): Boolean {
         val trackLang = normalizeTrackMatchValue(trackLanguage)
         return !targetLang.isNullOrBlank() &&
@@ -503,7 +507,7 @@ internal fun PlayerRuntimeController.maybeRestorePendingAudioSelectionAfterSubti
                         trackLang.startsWith("${targetLang}_"))
     }
 
-    val exactNameIndex = if (!targetName.isNullOrBlank()) {
+    val exactNameIndex = if (trackIdIndex < 0 && !targetName.isNullOrBlank()) {
         audioTracks.indexOfFirst { track ->
             normalizeTrackMatchValue(track.name) == targetName
         }
@@ -511,7 +515,9 @@ internal fun PlayerRuntimeController.maybeRestorePendingAudioSelectionAfterSubti
         -1
     }
 
-    val nameContainsIndex = if (exactNameIndex < 0 && !targetName.isNullOrBlank()) {
+    val nameContainsIndex = if (
+        trackIdIndex < 0 && exactNameIndex < 0 && !targetName.isNullOrBlank()
+    ) {
         audioTracks.indexOfFirst { track ->
             normalizeTrackMatchValue(track.name)?.contains(targetName) == true
         }
@@ -519,13 +525,16 @@ internal fun PlayerRuntimeController.maybeRestorePendingAudioSelectionAfterSubti
         -1
     }
 
-    val languageIndex = if (exactNameIndex < 0 && nameContainsIndex < 0) {
+    val languageIndex = if (
+        trackIdIndex < 0 && exactNameIndex < 0 && nameContainsIndex < 0
+    ) {
         audioTracks.indexOfFirst { track -> languageMatches(track.language) }
     } else {
         -1
     }
 
     val index = when {
+        trackIdIndex >= 0 -> trackIdIndex
         exactNameIndex >= 0 -> exactNameIndex
         nameContainsIndex >= 0 -> nameContainsIndex
         else -> languageIndex

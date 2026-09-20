@@ -122,6 +122,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setTunnelingEnabled(enabled)
     }
 
+    suspend fun setAudioAddonShareStreamContextEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setAudioAddonShareStreamContextEnabled(enabled)
+    }
+
     suspend fun setForceOpticalPassthrough(enabled: Boolean) {
         playerSettingsDataStore.setForceOpticalPassthrough(enabled)
     }

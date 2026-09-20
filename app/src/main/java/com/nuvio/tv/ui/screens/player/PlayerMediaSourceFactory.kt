@@ -25,6 +25,7 @@ import com.nuvio.tv.NuvioApplication
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.VodCacheSizeMode
+import com.nuvio.tv.domain.model.ExternalAudioTrack
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -32,6 +33,7 @@ import okhttp3.Request
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.SocketTimeoutException
+import java.io.IOException
 import java.net.URLDecoder
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -64,6 +66,8 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
     var vodCacheEnabled: Boolean = PlayerSettings.DEFAULT_VOD_CACHE_ENABLED
     var vodCacheSizeMode: VodCacheSizeMode = PlayerSettings.DEFAULT_VOD_CACHE_SIZE_MODE
     var vodCacheSizeMb: Int = PlayerSettings.DEFAULT_VOD_CACHE_SIZE_MB
+    var externalAudioTracks: List<ExternalAudioTrack> = emptyList()
+    var onExternalAudioLoadError: ((ExternalAudioTrack, IOException) -> Unit)? = null
 
     // OkHttp client used only by the opt-in parallel-connections path.
     private val playbackHttpClient by lazy {
@@ -198,24 +202,29 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         }
         val forceDefaultFactory = customExtractorsFactory != null || customSubtitleParserFactory != null
 
-        // Sidecar subtitles are more reliable through DefaultMediaSourceFactory.
-        if (subtitleConfigurations.isNotEmpty()) {
-            return wrapAudioDelay(
-                mediaSource = defaultFactory.createMediaSource(mediaItem),
-                audioDelayUsProvider = audioDelayUsProvider
-            )
+        val primarySource = if (subtitleConfigurations.isNotEmpty()) {
+            // Sidecar subtitles are more reliable through DefaultMediaSourceFactory.
+            defaultFactory.createMediaSource(mediaItem)
+        } else {
+            when {
+                isHls && !forceDefaultFactory -> HlsMediaSource.Factory(httpDataSourceFactory)
+                    .setAllowChunklessPreparation(true)
+                    .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                    .createMediaSource(mediaItem)
+                isDash && !forceDefaultFactory -> DashMediaSource.Factory(httpDataSourceFactory)
+                    .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                    .createMediaSource(mediaItem)
+                else -> defaultFactory.createMediaSource(mediaItem)
+            }
         }
-
-        val mediaSource = when {
-            isHls && !forceDefaultFactory -> HlsMediaSource.Factory(httpDataSourceFactory)
-                .setAllowChunklessPreparation(true)
-                .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
-                .createMediaSource(mediaItem)
-            isDash && !forceDefaultFactory -> DashMediaSource.Factory(httpDataSourceFactory)
-                .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
-                .createMediaSource(mediaItem)
-            else -> defaultFactory.createMediaSource(mediaItem)
-        }
+        val mediaSource = mergeExternalAudio(
+            context = context,
+            primarySource = primarySource,
+            tracks = externalAudioTracks,
+            createDataSourceFactory = PlayerPlaybackNetworking::createDataSourceFactory,
+            loadErrorHandlingPolicy = loadErrorHandlingPolicy,
+            onLoadError = onExternalAudioLoadError
+        )
         return wrapAudioDelay(mediaSource = mediaSource, audioDelayUsProvider = audioDelayUsProvider)
     }
 

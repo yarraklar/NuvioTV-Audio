@@ -1,0 +1,142 @@
+name: Build Nuvio Audio Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional release tag, for example v1.0.0-audio.1
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nuvio-audio-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Configure release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${LOCAL_PROPERTIES_BASE64}" || -z "${RELEASE_KEYSTORE_BASE64}" ]]; then
+            echo "LOCAL_PROPERTIES_BASE64 and NUVIO_RELEASE_KEYSTORE_BASE64 are required." >&2
+            exit 1
+          fi
+
+          printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          keystore_path="${RUNNER_TEMP}/nuvio-audio-release.jks"
+          printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
+          chmod 600 "${keystore_path}"
+
+          set_property() {
+            local name="$1"
+            local value="$2"
+            sed -i -E "/^[[:space:]]*${name}[[:space:]]*=/d" local.properties
+            printf '\n%s=%s\n' "${name}" "${value}" >> local.properties
+          }
+          copy_legacy_property() {
+            local target="$1"
+            local legacy="$2"
+            if ! grep -Eq "^[[:space:]]*${target}[[:space:]]*=[[:space:]]*.+" local.properties; then
+              local value
+              value="$(sed -nE "s/^[[:space:]]*${legacy}[[:space:]]*=[[:space:]]*(.+)$/\1/p" local.properties | tail -n 1)"
+              [[ -z "${value}" ]] || set_property "${target}" "${value}"
+            fi
+          }
+
+          copy_legacy_property NUVIO_SUPABASE_URL SUPABASE_URL
+          copy_legacy_property NUVIO_SUPABASE_ANON_KEY SUPABASE_ANON_KEY
+          set_property DOVI_NATIVE_ENABLED true
+          set_property DOVI_EXTRACTOR_HOOK_READY true
+          set_property DOVI_ENABLE_REAL_LINK true
+          set_property DOVI_LIBDOVI_PREBUILT_ROOT DV7/libdovi
+
+          # A fork must not upload mappings or crashes into an upstream Sentry project.
+          sed -i -E '/^[[:space:]]*SENTRY_(DSN|AUTH_TOKEN|ORG|PROJECT)[[:space:]]*=/d' local.properties
+
+          required=(TMDB_API_KEY TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET)
+          missing=()
+          for name in "${required[@]}"; do
+            grep -Eq "^[[:space:]]*${name}[[:space:]]*=[[:space:]]*.+" local.properties || missing+=("${name}")
+          done
+          if (( ${#missing[@]} > 0 )); then
+            printf 'Missing required properties: %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
+
+          recommended=(
+            SIMKL_CLIENT_ID
+            NUVIO_SUPABASE_URL
+            NUVIO_SUPABASE_ANON_KEY
+            INTRODB_API_URL
+            TRAILER_API_URL
+            IMDB_RATINGS_API_BASE_URL
+            IMDB_TAPFRAME_API_BASE_URL
+          )
+          for name in "${recommended[@]}"; do
+            if ! grep -Eq "^[[:space:]]*${name}[[:space:]]*=[[:space:]]*.+" local.properties; then
+              echo "::warning::Missing recommended property: ${name}"
+            fi
+          done
+
+          keytool -list +            -keystore "${keystore_path}" +            -storepass "${RELEASE_STORE_PASSWORD}" +            -alias "${RELEASE_KEY_ALIAS}" >/dev/null
+
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=${keystore_path}"
+            echo "NUVIO_RELEASE_KEY_ALIAS=${RELEASE_KEY_ALIAS}"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=${RELEASE_KEY_PASSWORD}"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=${RELEASE_STORE_PASSWORD}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Test and build fullRelease
+        run: |
+          ./gradlew +            :app:testFullReleaseUnitTest +            --tests 'com.nuvio.tv.data.repository.ExternalAudioRepositoryTest' +            :app:assembleFullRelease +            --stacktrace --no-daemon --max-workers=1
+
+      - name: Verify and stage ARM64 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/full/release -maxdepth 1 -type f -name '*arm64-v8a*.apk' | head -n 1)"
+          [[ -n "${apk}" ]] || { echo "ARM64 APK was not produced." >&2; exit 1; }
+          python3 scripts/verify-custom-apk.py "${apk}"
+          mkdir -p dist
+          cp "${apk}" dist/Nuvio-Audio-1.0.0-arm64-v8a.apk
+
+      - name: Upload verified APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: Nuvio-Audio-1.0.0-arm64-v8a
+          path: dist/Nuvio-Audio-1.0.0-arm64-v8a.apk
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Publish optional GitHub release
+        if: inputs.tag != ''
+        shell: bash
+        run: |
+          gh release create "${{ inputs.tag }}" +            dist/Nuvio-Audio-1.0.0-arm64-v8a.apk +            --target "${GITHUB_SHA}" +            --title "Nuvio Audio 1.0.0" +            --notes "Nuvio 1.0.0 base with late-arriving external-audio addon support."

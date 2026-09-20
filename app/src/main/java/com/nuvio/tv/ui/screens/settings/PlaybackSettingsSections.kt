@@ -160,6 +160,7 @@ internal fun PlaybackSettingsSections(
     onSetSkipSilence: (Boolean) -> Unit,
     onSetRememberAudioDelayPerDevice: (Boolean) -> Unit,
     onSetTunnelingEnabled: (Boolean) -> Unit,
+    onSetAudioAddonShareStreamContextEnabled: (Boolean) -> Unit,
     onSetForceOpticalPassthrough: (Boolean) -> Unit,
     onShowDv7HandlingModeDialog: () -> Unit,
     onSetDv5ToDv81Enabled: (Boolean) -> Unit,
@@ -598,6 +599,8 @@ internal fun PlaybackSettingsSections(
                 onSetSkipSilence = onSetSkipSilence,
                 onSetRememberAudioDelayPerDevice = onSetRememberAudioDelayPerDevice,
                 onSetTunnelingEnabled = onSetTunnelingEnabled,
+                onSetAudioAddonShareStreamContextEnabled =
+                    onSetAudioAddonShareStreamContextEnabled,
                 onSetForceOpticalPassthrough = onSetForceOpticalPassthrough,
                 onSetDv5ToDv81Enabled = onSetDv5ToDv81Enabled,
                 onSetDv7ToDv81PreserveMappingEnabled = onSetDv7ToDv81PreserveMappingEnabled,
