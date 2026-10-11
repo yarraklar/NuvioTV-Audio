@@ -190,7 +190,7 @@ fun WuHubScreenContent(
             if (!isVisible) {
                 try { state.animateScrollToItem(targetIndex) } catch (_: Exception) {}
             }
-            for (attempt in 0..5) {
+            for (attempt in 0..8) {
                 try {
                     requester.requestFocus()
                     break
@@ -216,7 +216,7 @@ fun WuHubScreenContent(
             if (!isVisible) {
                 try { state.animateScrollToItem(targetIndex) } catch (_: Exception) {}
             }
-            for (attempt in 0..5) {
+            for (attempt in 0..8) {
                 if (focusedSection != FocusedSection.GRID) break
                 try {
                     requester.requestFocus()
@@ -413,7 +413,7 @@ fun WuHubScreenContent(
                 0,
                 (displayGenres.size - 1).coerceAtLeast(0)
             )
-            for (attempt in 0..6) {
+            for (attempt in 0..8) {
                 if (focusedSection != FocusedSection.GENRES) break
                 delay(if (attempt == 0) 10 else 25)
                 try {
@@ -424,16 +424,23 @@ fun WuHubScreenContent(
         }
     }
 
-    // Back handling on TV remote: Grid -> Catalogs -> Genres
-    BackHandler(enabled = isCollapsed || focusedSection == FocusedSection.GRID) {
-        if (focusedSection == FocusedSection.GRID) {
+    // Back handling on TV remote: Filters/Grid -> Catalogs -> Genres -> Home
+    BackHandler(enabled = isCollapsed || focusedSection == FocusedSection.GRID || focusedSection == FocusedSection.CATALOGS || focusedSection == FocusedSection.FILTERS) {
+        if (focusedSection == FocusedSection.FILTERS) {
             focusedSection = FocusedSection.CATALOGS
             val target = lastFocusedCatalogIndex.coerceIn(
                 0,
                 (displayCatalogs.size - 1).coerceAtLeast(0)
             )
             requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
-        } else if (isCollapsed) {
+        } else if (focusedSection == FocusedSection.GRID) {
+            focusedSection = FocusedSection.CATALOGS
+            val target = lastFocusedCatalogIndex.coerceIn(
+                0,
+                (displayCatalogs.size - 1).coerceAtLeast(0)
+            )
+            requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
+        } else if (focusedSection == FocusedSection.CATALOGS || isCollapsed) {
             focusedSection = FocusedSection.GENRES
             isCollapsed = false
             val target = lastFocusedGenreIndex.coerceIn(
@@ -750,7 +757,7 @@ fun WuHubScreenContent(
                         activeColor = AccentColor,
                         inactiveColor = FocusMutedColor,
                         focusRequester = getCatalogRequester(index),
-                        canFocus = !pendingDetailRestore && (focusedSection != FocusedSection.FILTERS),
+                        canFocus = !pendingDetailRestore && (focusedSection == FocusedSection.CATALOGS),
                         onFocusChanged = { focused ->
                             isItemFocused = focused
                             if (focused && !pendingDetailRestore) {
@@ -851,7 +858,7 @@ fun WuHubScreenContent(
                                 WuPosterCard(
                                     item = item,
                                     focusRequester = getGridRequester(index),
-                                    canFocus = (initialFocusDone && focusedSection != FocusedSection.FILTERS) || focusedSection == FocusedSection.GRID || focusedSection == FocusedSection.CATALOGS,
+                                    canFocus = !pendingDetailRestore && (focusedSection == FocusedSection.GRID),
                                     onFocused = {
                                         focusedSection = FocusedSection.GRID
                                         lastFocusedGridIndex = index
@@ -974,7 +981,7 @@ fun WuHubScreenContent(
             Box(
                 modifier = Modifier
                     .focusProperties {
-                        canFocus = !pendingDetailRestore
+                        canFocus = !pendingDetailRestore && (focusedSection == FocusedSection.CATALOGS)
                     }
                     .width(150.dp)
                     .fillMaxHeight()
@@ -985,6 +992,9 @@ fun WuHubScreenContent(
             // Column 3: Grid (Her zaman 5 sütun - Hile 1)
             Box(
                 modifier = Modifier
+                    .focusProperties {
+                        canFocus = !pendingDetailRestore && (focusedSection == FocusedSection.GRID)
+                    }
                     .weight(1f)
                     .fillMaxHeight()
             ) {
