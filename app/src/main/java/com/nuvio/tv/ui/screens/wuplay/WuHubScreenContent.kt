@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -139,6 +140,17 @@ fun WuHubScreenContent(
 
     fun getGridRequester(index: Int): FocusRequester =
         gridFocusRequesters.getOrPut(index) { FocusRequester() }
+
+    // Column count transition: wait for slide-out before switching to 5 columns to eliminate clutter
+    var gridColumns by remember { mutableIntStateOf(4) }
+    LaunchedEffect(isCollapsed) {
+        if (isCollapsed) {
+            delay(270)
+            gridColumns = 5
+        } else {
+            gridColumns = 4
+        }
+    }
 
     // Strict synchronization of isCollapsed with focusedSection
     LaunchedEffect(focusedSection) {
@@ -276,7 +288,11 @@ fun WuHubScreenContent(
             }
 
             // Media Filter Chips: Movies, Shows, All, Tune
+            // focusProperties { left = Cancel } prevents left drawer from accidentally landing on filter buttons!
             Row(
+                modifier = Modifier.focusProperties {
+                    left = FocusRequester.Cancel
+                },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -285,10 +301,7 @@ fun WuHubScreenContent(
                     selected = uiState.mediaFilter == "movie",
                     focusRequester = filterMoviesRequester,
                     onClick = { onSelectFilter("movie") },
-                    onFocus = {
-                        focusedSection = FocusedSection.FILTERS
-                        onSelectFilter("movie")
-                    },
+                    onFocus = { focusedSection = FocusedSection.FILTERS },
                     onNavigateDown = {
                         focusedSection = FocusedSection.CATALOGS
                         val target = lastFocusedCatalogIndex.coerceIn(
@@ -314,10 +327,7 @@ fun WuHubScreenContent(
                     selected = uiState.mediaFilter == "series",
                     focusRequester = filterShowsRequester,
                     onClick = { onSelectFilter("series") },
-                    onFocus = {
-                        focusedSection = FocusedSection.FILTERS
-                        onSelectFilter("series")
-                    },
+                    onFocus = { focusedSection = FocusedSection.FILTERS },
                     onNavigateDown = {
                         focusedSection = FocusedSection.CATALOGS
                         val target = lastFocusedCatalogIndex.coerceIn(
@@ -333,10 +343,7 @@ fun WuHubScreenContent(
                     selected = uiState.mediaFilter == "all",
                     focusRequester = filterAllRequester,
                     onClick = { onSelectFilter("all") },
-                    onFocus = {
-                        focusedSection = FocusedSection.FILTERS
-                        onSelectFilter("all")
-                    },
+                    onFocus = { focusedSection = FocusedSection.FILTERS },
                     onNavigateDown = {
                         focusedSection = FocusedSection.CATALOGS
                         val target = lastFocusedCatalogIndex.coerceIn(
@@ -617,9 +624,9 @@ fun WuHubScreenContent(
                         )
                     }
                     else -> {
-                        val numColumns = if (isCollapsed) 5 else 4
+                        val numCols = gridColumns
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(numColumns),
+                            columns = GridCells.Fixed(numCols),
                             state = gridState,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -644,8 +651,39 @@ fun WuHubScreenContent(
                                     onPreviewKeyEvent = { event ->
                                         if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
                                             when (event.nativeKeyEvent.keyCode) {
+                                                // STRICT COLUMN NAVIGATION: Moving down always stays in the exact same column!
+                                                AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                                                    val nextRowIndex = index + numCols
+                                                    if (nextRowIndex in uiState.items.indices) {
+                                                        requestGridFocusSmart(
+                                                            gridState,
+                                                            getGridRequester(nextRowIndex),
+                                                            nextRowIndex
+                                                        )
+                                                        true
+                                                    } else {
+                                                        // Bottom reached, do not jump sideways
+                                                        true
+                                                    }
+                                                }
+                                                // STRICT COLUMN NAVIGATION: Moving up always stays in the exact same column!
+                                                AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                                                    val prevRowIndex = index - numCols
+                                                    if (prevRowIndex >= 0) {
+                                                        requestGridFocusSmart(
+                                                            gridState,
+                                                            getGridRequester(prevRowIndex),
+                                                            prevRowIndex
+                                                        )
+                                                        true
+                                                    } else {
+                                                        // Top row reached, do NOT jump to filter buttons
+                                                        true
+                                                    }
+                                                }
+                                                // Left key navigation
                                                 AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
-                                                    if (index % numColumns == 0) {
+                                                    if (index % numCols == 0) {
                                                         focusedSection = FocusedSection.CATALOGS
                                                         val target = lastFocusedCatalogIndex.coerceIn(
                                                             0,
@@ -653,11 +691,27 @@ fun WuHubScreenContent(
                                                         )
                                                         requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                                                         true
-                                                    } else false
+                                                    } else {
+                                                        // Move strictly one card to the left
+                                                        val leftIndex = index - 1
+                                                        if (leftIndex >= 0) {
+                                                            requestGridFocusSmart(gridState, getGridRequester(leftIndex), leftIndex)
+                                                            true
+                                                        } else false
+                                                    }
                                                 }
-                                                AndroidKeyEvent.KEYCODE_DPAD_UP -> {
-                                                    // Stay in top row of cards, DO NOT leak to top buttons
-                                                    if (index < numColumns) true else false
+                                                // Right key navigation
+                                                AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                                    if ((index + 1) % numCols == 0) {
+                                                        // Rightmost column reached, stay in place
+                                                        true
+                                                    } else {
+                                                        val rightIndex = index + 1
+                                                        if (rightIndex in uiState.items.indices) {
+                                                            requestGridFocusSmart(gridState, getGridRequester(rightIndex), rightIndex)
+                                                            true
+                                                        } else false
+                                                    }
                                                 }
                                                 else -> false
                                             }
@@ -771,6 +825,7 @@ private fun WuFilterChip(
             .onPreviewKeyEvent { event ->
                 if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
                     when (event.nativeKeyEvent.keyCode) {
+                        // Apply filter strictly when pressing Enter / OK / DPAD_CENTER
                         AndroidKeyEvent.KEYCODE_DPAD_CENTER,
                         AndroidKeyEvent.KEYCODE_ENTER,
                         AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
