@@ -159,7 +159,7 @@ fun WuHubScreenContent(
         }
     }
 
-    // Smart focus helper that requests focus immediately or scrolls if not yet visible
+    // Smart focus helper that requests focus immediately and guarantees scroll with frame-based retry
     fun requestListFocusSmart(
         state: LazyListState,
         requester: FocusRequester?,
@@ -168,10 +168,16 @@ fun WuHubScreenContent(
         if (requester == null) return
         try {
             requester.requestFocus()
-        } catch (_: Exception) {
-            coroutineScope.launch {
-                try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
-                try { requester.requestFocus() } catch (_: Exception) {}
+        } catch (_: Exception) {}
+        coroutineScope.launch {
+            try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+            for (attempt in 0..5) {
+                try {
+                    requester.requestFocus()
+                    break
+                } catch (_: Exception) {
+                    delay(16)
+                }
             }
         }
     }
@@ -184,10 +190,16 @@ fun WuHubScreenContent(
         if (requester == null) return
         try {
             requester.requestFocus()
-        } catch (_: Exception) {
-            coroutineScope.launch {
-                try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
-                try { requester.requestFocus() } catch (_: Exception) {}
+        } catch (_: Exception) {}
+        coroutineScope.launch {
+            try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+            for (attempt in 0..5) {
+                try {
+                    requester.requestFocus()
+                    break
+                } catch (_: Exception) {
+                    delay(16)
+                }
             }
         }
     }
@@ -443,16 +455,16 @@ fun WuHubScreenContent(
                 visible = !isCollapsed,
                 enter = slideInHorizontally(
                     initialOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
                 ) + expandHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(140)),
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(100)),
                 exit = slideOutHorizontally(
                     targetOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
                 ) + shrinkHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(140))
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(100))
             ) {
                 Box(
                     modifier = Modifier.width(162.dp),
@@ -605,6 +617,7 @@ fun WuHubScreenContent(
                         activeColor = AccentColor,
                         inactiveColor = AccentColor.copy(alpha = 0.35f),
                         focusRequester = getGenreRequester(index),
+                        canFocus = (!isCollapsed && focusedSection == FocusedSection.GENRES),
                         onFocusChanged = { focused ->
                             isItemFocused = focused
                             if (focused) {
@@ -627,16 +640,26 @@ fun WuHubScreenContent(
                             if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
                                 when (event.nativeKeyEvent.keyCode) {
                                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                        // Immediately collapse genre column and move to catalog column
-                                        focusedSection = FocusedSection.CATALOGS
-                                        isCollapsed = true
-                                        initialFocusDone = true
-                                        val target = lastFocusedCatalogIndex.coerceIn(
-                                            0,
-                                            (displayCatalogs.size - 1).coerceAtLeast(0)
-                                        )
-                                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
-                                        true
+                                        // If already collapsing or catalog already active, rapid second right jumps directly to grid!
+                                        if (isCollapsed || focusedSection == FocusedSection.CATALOGS) {
+                                            if (displayItems.isNotEmpty()) {
+                                                focusedSection = FocusedSection.GRID
+                                                initialFocusDone = true
+                                                val gridTarget = lastFocusedGridIndex.coerceIn(0, displayItems.lastIndex)
+                                                requestGridFocusSmart(gridState, getGridRequester(gridTarget), gridTarget)
+                                                true
+                                            } else true
+                                        } else {
+                                            focusedSection = FocusedSection.CATALOGS
+                                            isCollapsed = true
+                                            initialFocusDone = true
+                                            val target = lastFocusedCatalogIndex.coerceIn(
+                                                0,
+                                                (displayCatalogs.size - 1).coerceAtLeast(0)
+                                            )
+                                            requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
+                                            true
+                                        }
                                     }
                                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> false
                                     AndroidKeyEvent.KEYCODE_DPAD_UP -> if (index == 0) true else false
@@ -675,6 +698,7 @@ fun WuHubScreenContent(
                         activeColor = AccentColor,
                         inactiveColor = FocusMutedColor,
                         focusRequester = getCatalogRequester(index),
+                        canFocus = (focusedSection != FocusedSection.FILTERS),
                         onFocusChanged = { focused ->
                             isItemFocused = focused
                             if (focused) {
@@ -785,7 +809,7 @@ fun WuHubScreenContent(
                                 WuPosterCard(
                                     item = item,
                                     focusRequester = getGridRequester(index),
-                                    canFocus = (focusedSection == FocusedSection.GRID || focusedSection == FocusedSection.CATALOGS),
+                                    canFocus = (initialFocusDone && focusedSection != FocusedSection.FILTERS) || focusedSection == FocusedSection.GRID || focusedSection == FocusedSection.CATALOGS,
                                     onFocused = {
                                         focusedSection = FocusedSection.GRID
                                         lastFocusedGridIndex = index
@@ -832,7 +856,7 @@ fun WuHubScreenContent(
                                                         focusedSection = FocusedSection.CATALOGS
                                                         val target = lastFocusedCatalogIndex.coerceIn(
                                                             0,
-                                                            (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                                                            (displayCatalogs.size - 1).coerceAtLeast(0)
                                                         )
                                                         requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                                                         true
@@ -879,19 +903,22 @@ fun WuHubScreenContent(
                 visible = !isCollapsed,
                 enter = slideInHorizontally(
                     initialOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
                 ) + expandHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(140)),
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(100)),
                 exit = slideOutHorizontally(
                     targetOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
                 ) + shrinkHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(140))
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(100))
             ) {
                 Box(
                     modifier = Modifier
+                        .focusProperties {
+                            canFocus = (!isCollapsed && focusedSection == FocusedSection.GENRES)
+                        }
                         .width(150.dp)
                         .fillMaxHeight()
                 ) {
@@ -929,6 +956,7 @@ private fun WuTextPillItem(
     activeColor: Color,
     inactiveColor: Color,
     focusRequester: FocusRequester,
+    canFocus: Boolean = true,
     onFocusChanged: (Boolean) -> Unit,
     onPreviewKeyEvent: (androidx.compose.ui.input.key.KeyEvent) -> Boolean,
     modifier: Modifier = Modifier
@@ -958,10 +986,11 @@ private fun WuTextPillItem(
             .height(38.dp)
             .clip(shape)
             .background(bgColor)
+            .focusProperties { this.canFocus = canFocus }
             .focusRequester(focusRequester)
             .onFocusChanged { state -> onFocusChanged(state.isFocused) }
             .onPreviewKeyEvent(onPreviewKeyEvent)
-            .focusable()
+            .focusable(enabled = canFocus)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart
     ) {
