@@ -346,6 +346,7 @@ fun WuHubScreenContent(
 
     // Reset grid scroll & focused index ONLY when category or catalog actually changes!
     LaunchedEffect(uiState.selectedCategoryIndex, uiState.selectedCatalogIndex) {
+        if (pendingDetailRestore) return@LaunchedEffect
         if (lastSelectedCategoryIndex != uiState.selectedCategoryIndex || lastSelectedCatalogIndex != uiState.selectedCatalogIndex) {
             lastSelectedCategoryIndex = uiState.selectedCategoryIndex
             lastSelectedCatalogIndex = uiState.selectedCatalogIndex
@@ -376,24 +377,23 @@ fun WuHubScreenContent(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (pendingDetailRestore) {
+                    focusedSection = FocusedSection.GRID
                     coroutineScope.launch {
-                        repeat(2) { withFrameNanos { } }
-                        when (focusedSection) {
-                            FocusedSection.GRID -> {
-                                if (displayItems.isNotEmpty()) {
-                                    val target = lastFocusedGridIndex.coerceIn(0, displayItems.lastIndex)
-                                    requestGridFocusSmart(gridState, getGridRequester(target), target)
+                        val target = lastFocusedGridIndex.coerceIn(
+                            0,
+                            (displayItems.size - 1).coerceAtLeast(0)
+                        )
+                        for (attempt in 0..12) {
+                            try {
+                                val isVisible = gridState.layoutInfo.visibleItemsInfo.any { it.index == target }
+                                if (!isVisible) {
+                                    gridState.scrollToItem(target)
                                 }
+                                getGridRequester(target).requestFocus()
+                                break
+                            } catch (_: Exception) {
+                                delay(20)
                             }
-                            FocusedSection.CATALOGS -> {
-                                val target = lastFocusedCatalogIndex.coerceIn(0, (displayCatalogs.size - 1).coerceAtLeast(0))
-                                requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
-                            }
-                            FocusedSection.GENRES -> {
-                                val target = lastFocusedGenreIndex.coerceIn(0, (displayGenres.size - 1).coerceAtLeast(0))
-                                requestListFocusSmart(genreListState, getGenreRequester(target), target)
-                            }
-                            else -> {}
                         }
                         pendingDetailRestore = false
                     }
@@ -478,23 +478,18 @@ fun WuHubScreenContent(
             .fillMaxSize()
             .focusRequester(contentFocusRequester)
             .focusRestorer {
-                if (!isCollapsed) {
+                if (pendingDetailRestore || (isCollapsed && focusedSection == FocusedSection.GRID)) {
+                    val target = lastFocusedGridIndex.coerceIn(0, (displayItems.size - 1).coerceAtLeast(0))
+                    getGridRequester(target)
+                } else if (!isCollapsed) {
                     val target = lastFocusedGenreIndex.coerceIn(
                         0,
                         (displayGenres.size - 1).coerceAtLeast(0)
                     )
                     getGenreRequester(target)
                 } else {
-                    when (focusedSection) {
-                        FocusedSection.GRID -> {
-                            val target = lastFocusedGridIndex.coerceIn(0, (displayItems.size - 1).coerceAtLeast(0))
-                            getGridRequester(target)
-                        }
-                        else -> {
-                            val target = lastFocusedCatalogIndex.coerceIn(0, (displayCatalogs.size - 1).coerceAtLeast(0))
-                            getCatalogRequester(target)
-                        }
-                    }
+                    val target = lastFocusedCatalogIndex.coerceIn(0, (displayCatalogs.size - 1).coerceAtLeast(0))
+                    getCatalogRequester(target)
                 }
             }
             .background(BgColor)
@@ -755,10 +750,10 @@ fun WuHubScreenContent(
                         activeColor = AccentColor,
                         inactiveColor = FocusMutedColor,
                         focusRequester = getCatalogRequester(index),
-                        canFocus = (focusedSection != FocusedSection.FILTERS),
+                        canFocus = !pendingDetailRestore && (focusedSection != FocusedSection.FILTERS),
                         onFocusChanged = { focused ->
                             isItemFocused = focused
-                            if (focused) {
+                            if (focused && !pendingDetailRestore) {
                                 focusedSection = FocusedSection.CATALOGS
                                 lastFocusedCatalogIndex = index
                                 initialFocusDone = true
@@ -978,6 +973,9 @@ fun WuHubScreenContent(
             // Column 2: Catalogs
             Box(
                 modifier = Modifier
+                    .focusProperties {
+                        canFocus = !pendingDetailRestore
+                    }
                     .width(150.dp)
                     .fillMaxHeight()
             ) {
