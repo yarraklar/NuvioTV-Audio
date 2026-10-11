@@ -107,7 +107,9 @@ abstract class WuHubViewModel(
 
         loadScreenJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingScreen = true, error = null) }
-            kotlinx.coroutines.delay(140)
+            if (_uiState.value.visibleCatalogs.isNotEmpty()) {
+                kotlinx.coroutines.delay(140)
+            }
             if (gen != screenGeneration) return@launch
 
             val result = repository.getHubScreen(hubRef, slug)
@@ -211,7 +213,9 @@ abstract class WuHubViewModel(
 
         loadItemsJob?.cancel()
         loadItemsJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(140)
+            if (_uiState.value.items.isNotEmpty()) {
+                kotlinx.coroutines.delay(140)
+            }
             if (gen != itemsGeneration) return@launch
 
             val result = repository.getCatalogItems(catalog, currentFilter)
