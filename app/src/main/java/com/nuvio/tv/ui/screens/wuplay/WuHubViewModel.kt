@@ -41,6 +41,7 @@ abstract class WuHubViewModel(
 
     private val screensCache = mutableMapOf<String, com.nuvio.tv.data.remote.wuplay.WuScreenData>()
     private val itemsCache = mutableMapOf<String, List<MetaPreview>>()
+    private val selectedCatalogPerGenre = mutableMapOf<String, Int>()
 
     init {
         loadCategories()
@@ -79,22 +80,28 @@ abstract class WuHubViewModel(
         val categories = _uiState.value.categories
         if (index !in categories.indices) return
 
+        // If the genre has not changed and catalogs are already populated, keep existing state
+        if (index == _uiState.value.selectedCategoryIndex && _uiState.value.visibleCatalogs.isNotEmpty()) {
+            return
+        }
+
+        val slug = categories[index].slug
+        val targetCatalogIndex = selectedCatalogPerGenre[slug] ?: 0
+
         _uiState.update {
             it.copy(
                 selectedCategoryIndex = index,
-                selectedCatalogIndex = 0,
-                items = emptyList(),
+                selectedCatalogIndex = targetCatalogIndex,
                 allCatalogs = emptyList(),
                 visibleCatalogs = emptyList()
             )
         }
 
-        val slug = categories[index].slug
         loadScreenJob?.cancel()
 
         val cachedScreen = screensCache[slug]
         if (cachedScreen != null) {
-            applyScreenData(cachedScreen)
+            applyScreenData(cachedScreen, targetCatalogIndex)
             return
         }
 
@@ -105,7 +112,7 @@ abstract class WuHubViewModel(
             result.fold(
                 onSuccess = { screen ->
                     screensCache[slug] = screen
-                    applyScreenData(screen)
+                    applyScreenData(screen, targetCatalogIndex)
                 },
                 onFailure = { err ->
                     _uiState.update {
@@ -119,7 +126,10 @@ abstract class WuHubViewModel(
         }
     }
 
-    private fun applyScreenData(screen: com.nuvio.tv.data.remote.wuplay.WuScreenData) {
+    private fun applyScreenData(
+        screen: com.nuvio.tv.data.remote.wuplay.WuScreenData,
+        targetCatalogIndex: Int = 0
+    ) {
         val catalogsById = screen.catalogs.associateBy { it.id }
         val sortedCatalogs = screen.rows.mapNotNull { row -> catalogsById[row.catalogId] }
             .ifEmpty { screen.catalogs }
@@ -128,17 +138,19 @@ abstract class WuHubViewModel(
             repository.mediaMatches(it.mediaType, _uiState.value.mediaFilter)
         }
 
+        val safeCatalogIndex = targetCatalogIndex.coerceIn(0, (visible.size - 1).coerceAtLeast(0))
+
         _uiState.update {
             it.copy(
                 allCatalogs = sortedCatalogs,
                 visibleCatalogs = visible,
-                selectedCatalogIndex = 0,
+                selectedCatalogIndex = safeCatalogIndex,
                 isLoadingScreen = false
             )
         }
 
         if (visible.isNotEmpty()) {
-            selectCatalog(0)
+            selectCatalog(safeCatalogIndex)
         }
     }
 
@@ -152,8 +164,7 @@ abstract class WuHubViewModel(
             it.copy(
                 mediaFilter = filter,
                 visibleCatalogs = visible,
-                selectedCatalogIndex = 0,
-                items = emptyList()
+                selectedCatalogIndex = 0
             )
         }
         if (visible.isNotEmpty()) {
@@ -165,6 +176,12 @@ abstract class WuHubViewModel(
         val visible = _uiState.value.visibleCatalogs
         if (index !in visible.indices) return
 
+        val currentGenreSlug = _uiState.value.categories
+            .getOrNull(_uiState.value.selectedCategoryIndex)?.slug
+        if (currentGenreSlug != null) {
+            selectedCatalogPerGenre[currentGenreSlug] = index
+        }
+
         val catalog = visible[index]
         val currentFilter = _uiState.value.mediaFilter
         val cacheKey = "${catalog.id}_${catalog.sourceId}_$currentFilter"
@@ -173,7 +190,6 @@ abstract class WuHubViewModel(
             it.copy(
                 selectedCatalogIndex = index,
                 isLoadingItems = true,
-                items = emptyList(),
                 error = null
             )
         }

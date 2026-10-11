@@ -2,21 +2,14 @@ package com.nuvio.tv.ui.screens.wuplay
 
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -55,10 +50,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -79,6 +76,7 @@ import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.ErrorState
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -139,6 +137,51 @@ fun WuHubScreenContent(
     fun getGridRequester(index: Int): FocusRequester =
         gridFocusRequesters.getOrPut(index) { FocusRequester() }
 
+    // Helper for focusing without redundant up/down scrolling
+    fun requestListFocusSmart(
+        state: LazyListState,
+        requester: FocusRequester?,
+        targetIndex: Int
+    ) {
+        if (requester == null) return
+        val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+        if (isVisible) {
+            try {
+                requester.requestFocus()
+            } catch (_: Exception) {}
+        } else {
+            coroutineScope.launch {
+                state.animateScrollToItem(targetIndex)
+                delay(30)
+                try {
+                    requester.requestFocus()
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    fun requestGridFocusSmart(
+        state: LazyGridState,
+        requester: FocusRequester?,
+        targetIndex: Int
+    ) {
+        if (requester == null) return
+        val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+        if (isVisible) {
+            try {
+                requester.requestFocus()
+            } catch (_: Exception) {}
+        } else {
+            coroutineScope.launch {
+                state.animateScrollToItem(targetIndex)
+                delay(30)
+                try {
+                    requester.requestFocus()
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
     // Initial focus request on first genre (Action)
     var initialFocusDone by remember { mutableStateOf(false) }
     LaunchedEffect(uiState.categories) {
@@ -154,36 +197,27 @@ fun WuHubScreenContent(
     // Back handling on TV remote: Grid -> Catalogs -> Genres
     BackHandler(enabled = isCollapsed || focusedSection == FocusedSection.GRID) {
         if (focusedSection == FocusedSection.GRID) {
-            coroutineScope.launch {
-                val target = lastFocusedCatalogIndex.coerceIn(
-                    0,
-                    (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
-                )
-                if (target in uiState.visibleCatalogs.indices) {
-                    catalogListState.scrollToItem((target - 1).coerceAtLeast(0))
-                    delay(30)
-                    try {
-                        getCatalogRequester(target).requestFocus()
-                    } catch (_: Exception) {}
-                }
-            }
+            val target = lastFocusedCatalogIndex.coerceIn(
+                0,
+                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+            )
+            requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
         } else if (isCollapsed) {
             isCollapsed = false
-            coroutineScope.launch {
-                val target = lastFocusedGenreIndex.coerceIn(
-                    0,
-                    (uiState.categories.size - 1).coerceAtLeast(0)
-                )
-                if (target in uiState.categories.indices) {
-                    genreListState.scrollToItem((target - 1).coerceAtLeast(0))
-                    delay(40)
-                    try {
-                        getGenreRequester(target).requestFocus()
-                    } catch (_: Exception) {}
-                }
-            }
+            val target = lastFocusedGenreIndex.coerceIn(
+                0,
+                (uiState.categories.size - 1).coerceAtLeast(0)
+            )
+            requestListFocusSmart(genreListState, getGenreRequester(target), target)
         }
     }
+
+    // Smooth animated width for column 1 collapse/expansion
+    val column1Width by animateDpAsState(
+        targetValue = if (isCollapsed) 0.dp else 150.dp,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "column1Width"
+    )
 
     Column(
         modifier = modifier
@@ -198,31 +232,21 @@ fun WuHubScreenContent(
                 .height(44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Genre column title (collapses away with Column 1)
-            AnimatedVisibility(
-                visible = !isCollapsed,
-                enter = slideInHorizontally(
-                    initialOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + expandHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(140)),
-                exit = slideOutHorizontally(
-                    targetOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + shrinkHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(140))
-            ) {
+            // Genre column title (smoothly collapses with column 1 width)
+            if (column1Width > 0.dp) {
                 Box(
-                    modifier = Modifier.width(150.dp),
+                    modifier = Modifier
+                        .width(column1Width)
+                        .clipToBounds(),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
                         text = title,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimaryColor
+                        color = TextPrimaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip
                     )
                 }
             }
@@ -239,31 +263,27 @@ fun WuHubScreenContent(
                     onClick = { onSelectFilter("movie") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
                     onNavigateDown = {
-                        coroutineScope.launch {
-                            if (isCollapsed) {
-                                val target = lastFocusedCatalogIndex.coerceIn(
-                                    0,
-                                    (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
-                                )
-                                getCatalogRequester(target).requestFocus()
-                            } else {
-                                val target = lastFocusedGenreIndex.coerceIn(
-                                    0,
-                                    (uiState.categories.size - 1).coerceAtLeast(0)
-                                )
-                                getGenreRequester(target).requestFocus()
-                            }
+                        if (isCollapsed) {
+                            val target = lastFocusedCatalogIndex.coerceIn(
+                                0,
+                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                            )
+                            requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
+                        } else {
+                            val target = lastFocusedGenreIndex.coerceIn(
+                                0,
+                                (uiState.categories.size - 1).coerceAtLeast(0)
+                            )
+                            requestListFocusSmart(genreListState, getGenreRequester(target), target)
                         }
                     },
                     onNavigateLeft = {
                         if (!isCollapsed) {
-                            coroutineScope.launch {
-                                val target = lastFocusedGenreIndex.coerceIn(
-                                    0,
-                                    (uiState.categories.size - 1).coerceAtLeast(0)
-                                )
-                                getGenreRequester(target).requestFocus()
-                            }
+                            val target = lastFocusedGenreIndex.coerceIn(
+                                0,
+                                (uiState.categories.size - 1).coerceAtLeast(0)
+                            )
+                            requestListFocusSmart(genreListState, getGenreRequester(target), target)
                         }
                     }
                 )
@@ -275,13 +295,11 @@ fun WuHubScreenContent(
                     onClick = { onSelectFilter("series") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
                     onNavigateDown = {
-                        coroutineScope.launch {
-                            val target = lastFocusedCatalogIndex.coerceIn(
-                                0,
-                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
-                            )
-                            getCatalogRequester(target).requestFocus()
-                        }
+                        val target = lastFocusedCatalogIndex.coerceIn(
+                            0,
+                            (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                        )
+                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                     }
                 )
 
@@ -292,13 +310,11 @@ fun WuHubScreenContent(
                     onClick = { onSelectFilter("all") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
                     onNavigateDown = {
-                        coroutineScope.launch {
-                            val target = lastFocusedCatalogIndex.coerceIn(
-                                0,
-                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
-                            )
-                            getCatalogRequester(target).requestFocus()
-                        }
+                        val target = lastFocusedCatalogIndex.coerceIn(
+                            0,
+                            (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                        )
+                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                     }
                 )
 
@@ -306,13 +322,11 @@ fun WuHubScreenContent(
                     focusRequester = filterSettingsRequester,
                     onFocus = { focusedSection = FocusedSection.FILTERS },
                     onNavigateDown = {
-                        coroutineScope.launch {
-                            val target = lastFocusedCatalogIndex.coerceIn(
-                                0,
-                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
-                            )
-                            getCatalogRequester(target).requestFocus()
-                        }
+                        val target = lastFocusedCatalogIndex.coerceIn(
+                            0,
+                            (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                        )
+                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                     }
                 )
             }
@@ -354,7 +368,7 @@ fun WuHubScreenContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // Main Horizontal Columns
         Row(
@@ -362,32 +376,21 @@ fun WuHubScreenContent(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            // Column 1: Genres (with slide collapse)
-            AnimatedVisibility(
-                visible = !isCollapsed,
-                enter = slideInHorizontally(
-                    initialOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + expandHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(140)),
-                exit = slideOutHorizontally(
-                    targetOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + shrinkHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(140))
-            ) {
+            // Column 1: Genres (with animated width)
+            if (column1Width > 0.dp) {
                 Box(
                     modifier = Modifier
-                        .width(150.dp)
+                        .width(column1Width)
                         .fillMaxHeight()
+                        .clipToBounds()
                 ) {
                     LazyColumn(
                         state = genreListState,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         contentPadding = PaddingValues(end = 12.dp, bottom = 24.dp),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .width(150.dp)
+                            .fillMaxHeight()
                     ) {
                         itemsIndexed(
                             items = uiState.categories,
@@ -410,7 +413,10 @@ fun WuHubScreenContent(
                                     if (focused) {
                                         focusedSection = FocusedSection.GENRES
                                         lastFocusedGenreIndex = index
-                                        onSelectCategory(index)
+                                        // Only fire category selection if the genre actually changed!
+                                        if (index != uiState.selectedCategoryIndex) {
+                                            onSelectCategory(index)
+                                        }
                                     }
                                 },
                                 onPreviewKeyEvent = { event ->
@@ -419,19 +425,11 @@ fun WuHubScreenContent(
                                             AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
                                                 // Collapse genre column and move to catalog column
                                                 isCollapsed = true
-                                                coroutineScope.launch {
-                                                    val target = lastFocusedCatalogIndex.coerceIn(
-                                                        0,
-                                                        (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
-                                                    )
-                                                    if (target in uiState.visibleCatalogs.indices) {
-                                                        catalogListState.scrollToItem((target - 1).coerceAtLeast(0))
-                                                        delay(30)
-                                                        try {
-                                                            getCatalogRequester(target).requestFocus()
-                                                        } catch (_: Exception) {}
-                                                    }
-                                                }
+                                                val target = lastFocusedCatalogIndex.coerceIn(
+                                                    0,
+                                                    (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                                                )
+                                                requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                                                 true
                                             }
                                             AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -440,11 +438,9 @@ fun WuHubScreenContent(
                                             }
                                             AndroidKeyEvent.KEYCODE_DPAD_UP -> {
                                                 if (index == 0) {
-                                                    coroutineScope.launch {
-                                                        try {
-                                                            filterMoviesRequester.requestFocus()
-                                                        } catch (_: Exception) {}
-                                                    }
+                                                    try {
+                                                        filterMoviesRequester.requestFocus()
+                                                    } catch (_: Exception) {}
                                                     true
                                                 } else false
                                             }
@@ -491,51 +487,37 @@ fun WuHubScreenContent(
                                 if (focused) {
                                     focusedSection = FocusedSection.CATALOGS
                                     lastFocusedCatalogIndex = index
-                                    onSelectCatalog(index)
+                                    if (index != uiState.selectedCatalogIndex) {
+                                        onSelectCatalog(index)
+                                    }
                                 }
                             },
                             onPreviewKeyEvent = { event ->
                                 if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
                                     when (event.nativeKeyEvent.keyCode) {
                                         AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
-                                            // Expand genres column and focus last genre
+                                            // Expand genres column and focus last genre without jumping
                                             isCollapsed = false
-                                            coroutineScope.launch {
-                                                val target = lastFocusedGenreIndex.coerceIn(
-                                                    0,
-                                                    (uiState.categories.size - 1).coerceAtLeast(0)
-                                                )
-                                                if (target in uiState.categories.indices) {
-                                                    genreListState.scrollToItem((target - 1).coerceAtLeast(0))
-                                                    delay(40)
-                                                    try {
-                                                        getGenreRequester(target).requestFocus()
-                                                    } catch (_: Exception) {}
-                                                }
-                                            }
+                                            val target = lastFocusedGenreIndex.coerceIn(
+                                                0,
+                                                (uiState.categories.size - 1).coerceAtLeast(0)
+                                            )
+                                            requestListFocusSmart(genreListState, getGenreRequester(target), target)
                                             true
                                         }
                                         AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                            // Move into poster grid
+                                            // Move into poster grid without jumping
                                             if (uiState.items.isNotEmpty()) {
-                                                coroutineScope.launch {
-                                                    val target = lastFocusedGridIndex.coerceIn(0, uiState.items.lastIndex)
-                                                    gridState.scrollToItem((target - 4).coerceAtLeast(0))
-                                                    delay(30)
-                                                    try {
-                                                        getGridRequester(target).requestFocus()
-                                                    } catch (_: Exception) {}
-                                                }
+                                                val target = lastFocusedGridIndex.coerceIn(0, uiState.items.lastIndex)
+                                                requestGridFocusSmart(gridState, getGridRequester(target), target)
                                                 true
                                             } else false
                                         }
                                         AndroidKeyEvent.KEYCODE_DPAD_UP -> {
                                             if (index == 0) {
-                                                coroutineScope.launch {
-                                                    try {
-                                                        filterMoviesRequester.requestFocus()
-                                                    } catch (_: Exception) {}
-                                                }
+                                                try {
+                                                    filterMoviesRequester.requestFocus()
+                                                } catch (_: Exception) {}
                                                 true
                                             } else false
                                         }
@@ -555,7 +537,8 @@ fun WuHubScreenContent(
                     .fillMaxHeight()
             ) {
                 when {
-                    uiState.isLoadingCategories || uiState.isLoadingScreen || uiState.isLoadingItems -> {
+                    // Only show LoadingIndicator if items list is totally empty (cold start)
+                    uiState.items.isEmpty() && (uiState.isLoadingCategories || uiState.isLoadingScreen || uiState.isLoadingItems) -> {
                         LoadingIndicator(modifier = Modifier.align(Alignment.Center))
                     }
                     uiState.error != null && uiState.items.isEmpty() -> {
@@ -579,12 +562,13 @@ fun WuHubScreenContent(
                             state = gridState,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
-                            contentPadding = PaddingValues(bottom = 24.dp),
+                            // Top padding 18dp gives ample clearance so focused cards (1.04x) never overflow into the top bar!
+                            contentPadding = PaddingValues(top = 18.dp, bottom = 32.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             itemsIndexed(
                                 items = uiState.items,
-                                key = { index, item -> "${item.id}_${item.apiType}_$index" }
+                                key = { _, item -> "${item.id}_${item.apiType}" }
                             ) { index, item ->
                                 WuPosterCard(
                                     item = item,
@@ -601,36 +585,29 @@ fun WuHubScreenContent(
                                             when (event.nativeKeyEvent.keyCode) {
                                                 AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
                                                     if (index % numColumns == 0) {
-                                                        coroutineScope.launch {
-                                                            val target = lastFocusedCatalogIndex.coerceIn(
-                                                                0,
-                                                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
-                                                            )
-                                                            if (target in uiState.visibleCatalogs.indices) {
-                                                                catalogListState.scrollToItem((target - 1).coerceAtLeast(0))
-                                                                delay(30)
-                                                                try {
-                                                                    getCatalogRequester(target).requestFocus()
-                                                                } catch (_: Exception) {}
-                                                            }
-                                                        }
+                                                        val target = lastFocusedCatalogIndex.coerceIn(
+                                                            0,
+                                                            (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                                                        )
+                                                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                                                         true
                                                     } else false
                                                 }
                                                 AndroidKeyEvent.KEYCODE_DPAD_UP -> {
                                                     if (index < numColumns) {
-                                                        coroutineScope.launch {
-                                                            try {
-                                                                filterAllRequester.requestFocus()
-                                                            } catch (_: Exception) {}
-                                                        }
+                                                        try {
+                                                            filterAllRequester.requestFocus()
+                                                        } catch (_: Exception) {}
                                                         true
                                                     } else false
                                                 }
                                                 else -> false
                                             }
                                         } else false
-                                    }
+                                    },
+                                    modifier = Modifier.animateItem(
+                                        placementSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                                    )
                                 )
                             }
                         }
@@ -845,7 +822,8 @@ private fun WuPosterCard(
                 shape = cardShape
             )
         ),
-        scale = CardDefaults.scale(focusedScale = 1.05f)
+        // 1.035f scale + 18dp top padding ensures the card never overflows over the top bar buttons!
+        scale = CardDefaults.scale(focusedScale = 1.035f)
     ) {
         Box(
             modifier = Modifier
