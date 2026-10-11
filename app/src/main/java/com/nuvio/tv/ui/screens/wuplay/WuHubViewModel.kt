@@ -86,12 +86,12 @@ abstract class WuHubViewModel(
         }
 
         val slug = categories[index].slug
-        val targetCatalogIndex = selectedCatalogPerGenre[slug] ?: 0
+        val targetCatalogIndex = 0
 
         _uiState.update {
             it.copy(
                 selectedCategoryIndex = index,
-                selectedCatalogIndex = targetCatalogIndex,
+                selectedCatalogIndex = 0,
                 allCatalogs = emptyList(),
                 visibleCatalogs = emptyList()
             )
