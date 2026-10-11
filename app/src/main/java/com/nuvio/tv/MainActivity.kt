@@ -49,6 +49,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
@@ -1010,6 +1012,8 @@ open class MainActivity : ComponentActivity() {
                     val rootRoutes = remember(discoverLocation) {
                         buildSet {
                             add(Screen.Home.route)
+                            add(Screen.Decades.route)
+                            add(Screen.Genres.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
                             add(Screen.Settings.route)
@@ -1021,12 +1025,16 @@ open class MainActivity : ComponentActivity() {
 
                     val strNavHome = stringResource(R.string.nav_home)
                     val strNavDiscover = stringResource(R.string.nav_discover)
+                    val strNavDecades = stringResource(R.string.nav_decades)
+                    val strNavGenres = stringResource(R.string.nav_genres)
                     val strNavSearch = stringResource(R.string.nav_search)
                     val strNavLibrary = stringResource(R.string.nav_library)
                     val strNavSettings = stringResource(R.string.nav_settings)
                     val drawerItems = remember(
                         strNavHome,
                         strNavDiscover,
+                        strNavDecades,
+                        strNavGenres,
                         strNavSearch,
                         strNavLibrary,
                         strNavSettings,
@@ -1049,6 +1057,20 @@ open class MainActivity : ComponentActivity() {
                                     )
                                 )
                             }
+                            add(
+                                DrawerItem(
+                                    route = Screen.Decades.route,
+                                    label = strNavDecades,
+                                    icon = Icons.Default.DateRange
+                                )
+                            )
+                            add(
+                                DrawerItem(
+                                    route = Screen.Genres.route,
+                                    label = strNavGenres,
+                                    icon = Icons.Default.Category
+                                )
+                            )
                             add(
                                 DrawerItem(
                                     route = Screen.Search.route,

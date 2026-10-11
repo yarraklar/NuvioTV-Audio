@@ -2284,12 +2284,18 @@
     <!-- SidebarNavigation / MainActivity -->
     <string name="nav_home">Ana Menü</string>
     <string name="nav_discover">Keşfet</string>
+    <string name="nav_decades">Kuşaklar</string>
+    <string name="nav_genres">Türler</string>
     <string name="nav_search">Ara</string>
     <string name="nav_library">Kütüphanem</string>
     <string name="nav_addons">Eklentiler</string>
     <string name="nav_movies">Filmler</string>
     <string name="nav_series">Diziler</string>
     <string name="nav_settings">Ayarlar</string>
+    <string name="wu_filter_all">Tümü</string>
+    <string name="wu_filter_movies">Filmler</string>
+    <string name="wu_filter_series">Diziler</string>
+    <string name="wu_empty_items">İçerik bulunamadı</string>
     <string name="action_select">Seç</string>
     <string name="settings_rounded_ui">Yuvarlak Arayüz</string>
     <string name="cd_expand_sidebar">Panel Sekmesini Büyüt</string>
