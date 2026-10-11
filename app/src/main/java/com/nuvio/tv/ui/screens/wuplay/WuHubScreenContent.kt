@@ -181,15 +181,22 @@ fun WuHubScreenContent(
         targetIndex: Int
     ) {
         if (requester == null) return
-        try {
-            requester.requestFocus()
-        } catch (_: Exception) {}
+        val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+        if (isVisible) {
+            try {
+                requester.requestFocus()
+                return
+            } catch (_: Exception) {}
+        }
         coroutineScope.launch {
-            val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
-            if (!isVisible) {
-                try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+            if (!state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }) {
+                try {
+                    state.animateScrollToItem(targetIndex)
+                } catch (_: Exception) {
+                    try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+                }
             }
-            for (attempt in 0..15) {
+            for (attempt in 0..12) {
                 try {
                     requester.requestFocus()
                     break
@@ -206,15 +213,22 @@ fun WuHubScreenContent(
         targetIndex: Int
     ) {
         if (requester == null) return
-        try {
-            requester.requestFocus()
-        } catch (_: Exception) {}
+        val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+        if (isVisible) {
+            try {
+                requester.requestFocus()
+                return
+            } catch (_: Exception) {}
+        }
         coroutineScope.launch {
-            val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
-            if (!isVisible) {
-                try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+            if (!state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }) {
+                try {
+                    state.animateScrollToItem(targetIndex)
+                } catch (_: Exception) {
+                    try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+                }
             }
-            for (attempt in 0..15) {
+            for (attempt in 0..12) {
                 try {
                     requester.requestFocus()
                     break
@@ -375,23 +389,25 @@ fun WuHubScreenContent(
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (pendingDetailRestore) {
                     focusedSection = FocusedSection.GRID
+                    isCollapsed = true
                     coroutineScope.launch {
                         val target = lastFocusedGridIndex.coerceIn(
                             0,
                             (displayItems.size - 1).coerceAtLeast(0)
                         )
-                        for (attempt in 0..12) {
+                        if (!gridState.layoutInfo.visibleItemsInfo.any { it.index == target }) {
+                            try { gridState.scrollToItem(target) } catch (_: Exception) {}
+                        }
+                        delay(40)
+                        for (attempt in 0..15) {
                             try {
-                                val isVisible = gridState.layoutInfo.visibleItemsInfo.any { it.index == target }
-                                if (!isVisible) {
-                                    gridState.scrollToItem(target)
-                                }
                                 getGridRequester(target).requestFocus()
                                 break
                             } catch (_: Exception) {
-                                delay(20)
+                                delay(25)
                             }
                         }
+                        delay(120)
                         pendingDetailRestore = false
                     }
                 }
@@ -549,7 +565,7 @@ fun WuHubScreenContent(
                 WuFilterChip(
                     text = stringResource(R.string.wu_filter_movies),
                     selected = uiState.mediaFilter == "movie",
-                    canFocus = !pendingDetailRestore,
+                    canFocus = (focusedSection == FocusedSection.FILTERS),
                     focusRequester = filterMoviesRequester,
                     onClick = { onSelectFilter("movie") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
@@ -575,7 +591,7 @@ fun WuHubScreenContent(
                 WuFilterChip(
                     text = stringResource(R.string.wu_filter_shows),
                     selected = uiState.mediaFilter == "series",
-                    canFocus = !pendingDetailRestore,
+                    canFocus = (focusedSection == FocusedSection.FILTERS),
                     focusRequester = filterShowsRequester,
                     onClick = { onSelectFilter("series") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
@@ -592,7 +608,7 @@ fun WuHubScreenContent(
                 WuFilterChip(
                     text = stringResource(R.string.wu_filter_all),
                     selected = uiState.mediaFilter == "all",
-                    canFocus = !pendingDetailRestore,
+                    canFocus = (focusedSection == FocusedSection.FILTERS),
                     focusRequester = filterAllRequester,
                     onClick = { onSelectFilter("all") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
@@ -696,29 +712,35 @@ fun WuHubScreenContent(
                             if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
                                 when (event.nativeKeyEvent.keyCode) {
                                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                        // If already collapsing or catalog already active, rapid second right jumps directly to grid!
-                                        if (isCollapsed || focusedSection == FocusedSection.CATALOGS) {
-                                            if (displayItems.isNotEmpty()) {
-                                                focusedSection = FocusedSection.GRID
-                                                initialFocusDone = true
-                                                val gridTarget = lastFocusedGridIndex.coerceIn(0, displayItems.lastIndex)
-                                                requestGridFocusSmart(gridState, getGridRequester(gridTarget), gridTarget)
-                                                true
-                                            } else true
+                                        focusedSection = FocusedSection.CATALOGS
+                                        isCollapsed = true
+                                        initialFocusDone = true
+                                        val target = lastFocusedCatalogIndex.coerceIn(
+                                            0,
+                                            (displayCatalogs.size - 1).coerceAtLeast(0)
+                                        )
+                                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
+                                        true
+                                    }
+                                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                                        val nextIndex = index + 1
+                                        if (nextIndex in displayGenres.indices) {
+                                            requestListFocusSmart(genreListState, getGenreRequester(nextIndex), nextIndex)
+                                            true
                                         } else {
-                                            focusedSection = FocusedSection.CATALOGS
-                                            isCollapsed = true
-                                            initialFocusDone = true
-                                            val target = lastFocusedCatalogIndex.coerceIn(
-                                                0,
-                                                (displayCatalogs.size - 1).coerceAtLeast(0)
-                                            )
-                                            requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
+                                            true
+                                        }
+                                    }
+                                    AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                                        if (index > 0) {
+                                            val prevIndex = index - 1
+                                            requestListFocusSmart(genreListState, getGenreRequester(prevIndex), prevIndex)
+                                            true
+                                        } else {
                                             true
                                         }
                                     }
                                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> false
-                                    AndroidKeyEvent.KEYCODE_DPAD_UP -> if (index == 0) true else false
                                     else -> false
                                 }
                             } else false
@@ -797,9 +819,22 @@ fun WuHubScreenContent(
                                             true
                                         } else false
                                     }
+                                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                                        val nextIndex = index + 1
+                                        if (nextIndex in displayCatalogs.indices) {
+                                            requestListFocusSmart(catalogListState, getCatalogRequester(nextIndex), nextIndex)
+                                            true
+                                        } else {
+                                            true
+                                        }
+                                    }
                                     AndroidKeyEvent.KEYCODE_DPAD_UP -> {
-                                        // ONLY jump to filter buttons if consciously pressing UP from index 0!
-                                        if (index == 0) {
+                                        if (index > 0) {
+                                            val prevIndex = index - 1
+                                            requestListFocusSmart(catalogListState, getCatalogRequester(prevIndex), prevIndex)
+                                            true
+                                        } else {
+                                            // ONLY jump to filter buttons if consciously pressing UP from index 0!
                                             focusedSection = FocusedSection.FILTERS
                                             val chip = when (uiState.mediaFilter) {
                                                 "movie" -> filterMoviesRequester
@@ -821,7 +856,7 @@ fun WuHubScreenContent(
                                                 }
                                             }
                                             true
-                                        } else false
+                                        }
                                     }
                                     else -> false
                                 }
@@ -867,7 +902,7 @@ fun WuHubScreenContent(
                                 WuPosterCard(
                                     item = item,
                                     focusRequester = getGridRequester(index),
-                                    canFocus = initialFocusDone && !pendingDetailRestore,
+                                    canFocus = initialFocusDone,
                                     onFocused = {
                                         focusedSection = FocusedSection.GRID
                                         lastFocusedGridIndex = index
