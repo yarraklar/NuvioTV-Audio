@@ -159,7 +159,7 @@ fun WuHubScreenContent(
         }
     }
 
-    // Smart focus helper that requests focus immediately and guarantees scroll with frame-based retry
+    // Smart focus helper that requests focus immediately without scrolling if already visible, or smoothly animates if offscreen
     fun requestListFocusSmart(
         state: LazyListState,
         requester: FocusRequester?,
@@ -168,9 +168,13 @@ fun WuHubScreenContent(
         if (requester == null) return
         try {
             requester.requestFocus()
+            return
         } catch (_: Exception) {}
         coroutineScope.launch {
-            try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+            val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try { state.animateScrollToItem(targetIndex) } catch (_: Exception) {}
+            }
             for (attempt in 0..5) {
                 try {
                     requester.requestFocus()
@@ -190,10 +194,15 @@ fun WuHubScreenContent(
         if (requester == null) return
         try {
             requester.requestFocus()
+            return
         } catch (_: Exception) {}
         coroutineScope.launch {
-            try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+            val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try { state.animateScrollToItem(targetIndex) } catch (_: Exception) {}
+            }
             for (attempt in 0..5) {
+                if (focusedSection != FocusedSection.GRID) break
                 try {
                     requester.requestFocus()
                     break
@@ -375,16 +384,7 @@ fun WuHubScreenContent(
                 0,
                 (displayGenres.size - 1).coerceAtLeast(0)
             )
-            coroutineScope.launch {
-                for (attempt in 0..5) {
-                    try {
-                        getGenreRequester(target).requestFocus()
-                        break
-                    } catch (_: Exception) {
-                        delay(16)
-                    }
-                }
-            }
+            requestListFocusSmart(genreListState, getGenreRequester(target), target)
         }
     }
 
@@ -455,16 +455,16 @@ fun WuHubScreenContent(
                 visible = !isCollapsed,
                 enter = slideInHorizontally(
                     initialOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                 ) + expandHorizontally(
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(100)),
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(130)),
                 exit = slideOutHorizontally(
                     targetOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                 ) + shrinkHorizontally(
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(100))
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(130))
             ) {
                 Box(
                     modifier = Modifier.width(162.dp),
@@ -726,17 +726,7 @@ fun WuHubScreenContent(
                                             0,
                                             (displayGenres.size - 1).coerceAtLeast(0)
                                         )
-                                        coroutineScope.launch {
-                                            try { genreListState.scrollToItem(target) } catch (_: Exception) {}
-                                            for (attempt in 0..6) {
-                                                try {
-                                                    getGenreRequester(target).requestFocus()
-                                                    break
-                                                } catch (_: Exception) {
-                                                    delay(16)
-                                                }
-                                            }
-                                        }
+                                        requestListFocusSmart(genreListState, getGenreRequester(target), target)
                                         true
                                     }
                                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -903,16 +893,16 @@ fun WuHubScreenContent(
                 visible = !isCollapsed,
                 enter = slideInHorizontally(
                     initialOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                 ) + expandHorizontally(
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(100)),
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(130)),
                 exit = slideOutHorizontally(
                     targetOffsetX = { -it },
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                 ) + shrinkHorizontally(
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(100))
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(130))
             ) {
                 Box(
                     modifier = Modifier
