@@ -190,12 +190,12 @@ fun WuHubScreenContent(
             if (!isVisible) {
                 try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
             }
-            for (attempt in 0..8) {
+            for (attempt in 0..15) {
                 try {
                     requester.requestFocus()
                     break
                 } catch (_: Exception) {
-                    delay(16)
+                    delay(20)
                 }
             }
         }
@@ -216,13 +216,13 @@ fun WuHubScreenContent(
             if (!isVisible) {
                 try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
             }
-            for (attempt in 0..8) {
+            for (attempt in 0..15) {
                 if (focusedSection != FocusedSection.GRID) break
                 try {
                     requester.requestFocus()
                     break
                 } catch (_: Exception) {
-                    delay(16)
+                    delay(20)
                 }
             }
         }
@@ -407,25 +407,26 @@ fun WuHubScreenContent(
     }
 
     // Automatically recover genre focus when column 1 opens
-    LaunchedEffect(isCollapsed) {
+    LaunchedEffect(isCollapsed, focusedSection) {
         if (!isCollapsed && focusedSection == FocusedSection.GENRES) {
             val target = lastFocusedGenreIndex.coerceIn(
                 0,
                 (displayGenres.size - 1).coerceAtLeast(0)
             )
-            for (attempt in 0..8) {
-                if (focusedSection != FocusedSection.GENRES) break
-                delay(if (attempt == 0) 10 else 25)
+            for (attempt in 0..15) {
+                if (focusedSection != FocusedSection.GENRES || isCollapsed) break
                 try {
                     getGenreRequester(target).requestFocus()
                     break
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    delay(20)
+                }
             }
         }
     }
 
     // Back handling on TV remote: Filters/Grid -> Catalogs -> Genres -> Home
-    BackHandler(enabled = isCollapsed || focusedSection == FocusedSection.GRID || focusedSection == FocusedSection.FILTERS) {
+    BackHandler(enabled = focusedSection != FocusedSection.GENRES || isCollapsed) {
         if (focusedSection == FocusedSection.FILTERS) {
             focusedSection = FocusedSection.CATALOGS
             val target = lastFocusedCatalogIndex.coerceIn(
@@ -440,7 +441,7 @@ fun WuHubScreenContent(
                 (displayCatalogs.size - 1).coerceAtLeast(0)
             )
             requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
-        } else if (isCollapsed) {
+        } else if (focusedSection == FocusedSection.CATALOGS || isCollapsed) {
             focusedSection = FocusedSection.GENRES
             isCollapsed = false
             val target = lastFocusedGenreIndex.coerceIn(
@@ -564,14 +565,13 @@ fun WuHubScreenContent(
                         requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                     },
                     onNavigateLeft = {
-                        if (!isCollapsed) {
-                            focusedSection = FocusedSection.GENRES
-                            val target = lastFocusedGenreIndex.coerceIn(
-                                0,
-                                (displayGenres.size - 1).coerceAtLeast(0)
-                            )
-                            requestListFocusSmart(genreListState, getGenreRequester(target), target)
-                        }
+                        focusedSection = FocusedSection.GENRES
+                        isCollapsed = false
+                        val target = lastFocusedGenreIndex.coerceIn(
+                            0,
+                            (displayGenres.size - 1).coerceAtLeast(0)
+                        )
+                        requestListFocusSmart(genreListState, getGenreRequester(target), target)
                     }
                 )
 
@@ -606,7 +606,8 @@ fun WuHubScreenContent(
                             (displayCatalogs.size - 1).coerceAtLeast(0)
                         )
                         requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
-                    }
+                    },
+                    onNavigateRight = {}
                 )
             }
 
@@ -671,7 +672,7 @@ fun WuHubScreenContent(
                     WuTextPillItem(
                         text = genre.name,
                         isSelected = isSelected,
-                        isFocused = isItemFocused,
+                        isFocused = isItemFocused && isColumnFocused,
                         isColumnActive = isColumnFocused,
                         activeColor = AccentColor,
                         inactiveColor = AccentColor.copy(alpha = 0.35f),
@@ -679,7 +680,7 @@ fun WuHubScreenContent(
                         canFocus = (!isCollapsed && focusedSection == FocusedSection.GENRES),
                         onFocusChanged = { focused ->
                             isItemFocused = focused
-                            if (focused && focusedSection != FocusedSection.CATALOGS) {
+                            if (focused && !pendingDetailRestore && focusedSection != FocusedSection.CATALOGS && focusedSection != FocusedSection.GRID) {
                                 focusedSection = FocusedSection.GENRES
                                 lastFocusedGenreIndex = index
                                 initialFocusDone = true
@@ -752,12 +753,12 @@ fun WuHubScreenContent(
                     WuTextPillItem(
                         text = catalog.name,
                         isSelected = isSelected,
-                        isFocused = isItemFocused,
+                        isFocused = isItemFocused && isColumnFocused,
                         isColumnActive = isColumnFocused,
                         activeColor = AccentColor,
                         inactiveColor = FocusMutedColor,
                         focusRequester = getCatalogRequester(index),
-                        canFocus = !pendingDetailRestore && (focusedSection != FocusedSection.FILTERS),
+                        canFocus = !pendingDetailRestore,
                         onFocusChanged = { focused ->
                             isItemFocused = focused
                             if (focused && !pendingDetailRestore && focusedSection != FocusedSection.GENRES && focusedSection != FocusedSection.GRID) {
@@ -807,9 +808,19 @@ fun WuHubScreenContent(
                                                 "series" -> filterShowsRequester
                                                 else -> filterAllRequester
                                             }
-                                            coroutineScope.launch {
-                                                delay(20)
-                                                try { chip.requestFocus() } catch (_: Exception) {}
+                                            try {
+                                                chip.requestFocus()
+                                            } catch (_: Exception) {
+                                                coroutineScope.launch {
+                                                    for (attempt in 0..6) {
+                                                        try {
+                                                            chip.requestFocus()
+                                                            break
+                                                        } catch (_: Exception) {
+                                                            delay(20)
+                                                        }
+                                                    }
+                                                }
                                             }
                                             true
                                         } else false
@@ -858,7 +869,7 @@ fun WuHubScreenContent(
                                 WuPosterCard(
                                     item = item,
                                     focusRequester = getGridRequester(index),
-                                    canFocus = (initialFocusDone && focusedSection != FocusedSection.FILTERS) || focusedSection == FocusedSection.GRID || focusedSection == FocusedSection.CATALOGS,
+                                    canFocus = initialFocusDone && !pendingDetailRestore,
                                     onFocused = {
                                         focusedSection = FocusedSection.GRID
                                         lastFocusedGridIndex = index
@@ -1079,6 +1090,7 @@ private fun WuFilterChip(
     onFocus: () -> Unit,
     onNavigateDown: () -> Unit,
     onNavigateLeft: (() -> Unit)? = null,
+    onNavigateRight: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -1115,6 +1127,8 @@ private fun WuFilterChip(
             .onPreviewKeyEvent { event ->
                 if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
                     when (event.nativeKeyEvent.keyCode) {
+                        // Consume UP key so focus doesn't jump to nowhere
+                        AndroidKeyEvent.KEYCODE_DPAD_UP -> true
                         // Apply filter strictly when pressing Enter / OK / DPAD_CENTER
                         AndroidKeyEvent.KEYCODE_DPAD_CENTER,
                         AndroidKeyEvent.KEYCODE_ENTER,
@@ -1129,6 +1143,12 @@ private fun WuFilterChip(
                         AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
                             if (onNavigateLeft != null) {
                                 onNavigateLeft()
+                                true
+                            } else false
+                        }
+                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (onNavigateRight != null) {
+                                onNavigateRight()
                                 true
                             } else false
                         }
