@@ -12,20 +12,16 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,12 +42,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,15 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.LocalContentFocusRequester
 import com.nuvio.tv.LocalSidebarExpanded
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -141,7 +132,6 @@ fun WuHubScreenContent(
     val filterMoviesRequester = remember { FocusRequester() }
     val filterShowsRequester = remember { FocusRequester() }
     val filterAllRequester = remember { FocusRequester() }
-    val filterSettingsRequester = remember { FocusRequester() }
 
     fun getGenreRequester(index: Int): FocusRequester =
         genreFocusRequesters.getOrPut(index) { FocusRequester() }
@@ -151,31 +141,6 @@ fun WuHubScreenContent(
 
     fun getGridRequester(index: Int): FocusRequester =
         gridFocusRequesters.getOrPut(index) { FocusRequester() }
-
-    val context = LocalContext.current
-    var transitionMode by rememberSaveable {
-        mutableStateOf(WuPreferences.getTransitionMode(context))
-    }
-    var showSettingsDialog by remember { mutableStateOf(false) }
-
-    val slideOffset by animateDpAsState(
-        targetValue = if (isCollapsed) (-162).dp else 0.dp,
-        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-        label = "slideOffset"
-    )
-
-    val gridColumns = when (transitionMode) {
-        WuGridTransitionMode.OVERLAY,
-        WuGridTransitionMode.FIXED_5_COLUMNS -> 5
-        WuGridTransitionMode.SNAP_TO_TOP -> if (isCollapsed) 5 else 4
-    }
-
-    // Hile 4 (Snap to Top): gently resets grid scroll to 0 when returning to Genres
-    LaunchedEffect(focusedSection, transitionMode) {
-        if (transitionMode == WuGridTransitionMode.SNAP_TO_TOP && focusedSection == FocusedSection.GENRES) {
-            try { gridState.scrollToItem(0) } catch (_: Exception) {}
-        }
-    }
 
     // Strict synchronization of isCollapsed with focusedSection
     LaunchedEffect(focusedSection) {
@@ -418,20 +383,6 @@ fun WuHubScreenContent(
                     selected = uiState.mediaFilter == "all",
                     focusRequester = filterAllRequester,
                     onClick = { onSelectFilter("all") },
-                    onFocus = { focusedSection = FocusedSection.FILTERS },
-                    onNavigateDown = {
-                        focusedSection = FocusedSection.CATALOGS
-                        val target = lastFocusedCatalogIndex.coerceIn(
-                            0,
-                            (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
-                        )
-                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
-                    }
-                )
-
-                WuTuneButton(
-                    focusRequester = filterSettingsRequester,
-                    onClick = { showSettingsDialog = true },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
                     onNavigateDown = {
                         focusedSection = FocusedSection.CATALOGS
@@ -761,121 +712,55 @@ fun WuHubScreenContent(
             }
         }
 
-        if (transitionMode == WuGridTransitionMode.OVERLAY) {
-            // HILE 2 (DEFAULT): KAYAN 5 SÜTUN (5. SÜTUN SAĞDA DIŞARIDA GİZLENİYOR)
-            // Grid 5 sütun olarak sabit kalır. Sol menü açıldığında tüm sahne sağa kayar (5. sütun sağda gizlenir).
-            // Sol menü kapandığında tüm sahne 162dp sola kayar ve 5. sütun pürüzsüzce ekrana girer.
-            // Kartlar asla yeniden hesaplanmaz, satır/sütun koordinatları milim oynamaz!
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clipToBounds()
+        // Main Horizontal Area (Hile 1: Sabit 5 Sütun)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            // Column 1: Genres
+            AnimatedVisibility(
+                visible = !isCollapsed,
+                enter = slideInHorizontally(
+                    initialOffsetX = { -it },
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + expandHorizontally(
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(140)),
+                exit = slideOutHorizontally(
+                    targetOffsetX = { -it },
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + shrinkHorizontally(
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(140))
             ) {
-                // In collapsed mode, available width for grid: totalWidth - Column 2 (150dp) - gap (16dp)
-                val gridWidth = (maxWidth - 166.dp).coerceAtLeast(300.dp)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .offset { IntOffset(x = slideOffset.roundToPx(), y = 0) }
-                ) {
-                    // Column 1: Genres (150dp)
-                    Box(
-                        modifier = Modifier
-                            .width(150.dp)
-                            .fillMaxHeight()
-                            .focusProperties { canFocus = !isCollapsed }
-                    ) {
-                        RenderGenresColumn()
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    // Column 2: Catalogs (150dp)
-                    Box(
-                        modifier = Modifier
-                            .width(150.dp)
-                            .fillMaxHeight()
-                    ) {
-                        RenderCatalogsColumn()
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    // Column 3: Grid (fixed width = gridWidth, always 5 columns)
-                    Box(
-                        modifier = Modifier
-                            .width(gridWidth)
-                            .fillMaxHeight()
-                    ) {
-                        RenderGridContent(numCols = 5)
-                    }
-                }
-            }
-        } else {
-            // SIDE-BY-SIDE MODE (For Hile 1: Fixed 5, Hile 3: Fade, Hile 4: Snap to Top, and Classic)
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                // Column 1: Genres
-                AnimatedVisibility(
-                    visible = !isCollapsed,
-                    enter = slideInHorizontally(
-                        initialOffsetX = { -it },
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                    ) + expandHorizontally(
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                    ) + fadeIn(animationSpec = tween(140)),
-                    exit = slideOutHorizontally(
-                        targetOffsetX = { -it },
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                    ) + shrinkHorizontally(
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(140))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(150.dp)
-                            .fillMaxHeight()
-                    ) {
-                        RenderGenresColumn()
-                    }
-                }
-
-                // Column 2: Catalogs
                 Box(
                     modifier = Modifier
                         .width(150.dp)
                         .fillMaxHeight()
                 ) {
-                    RenderCatalogsColumn()
-                }
-
-                // Column 3: Grid
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                ) {
-                    RenderGridContent(numCols = gridColumns)
+                    RenderGenresColumn()
                 }
             }
-        }
-    }
 
-    if (showSettingsDialog) {
-        WuTransitionSettingsDialog(
-            currentMode = transitionMode,
-            onSelectMode = { newMode ->
-                transitionMode = newMode
-                WuPreferences.setTransitionMode(context, newMode)
-                showSettingsDialog = false
-            },
-            onDismiss = { showSettingsDialog = false }
-        )
+            // Column 2: Catalogs
+            Box(
+                modifier = Modifier
+                    .width(150.dp)
+                    .fillMaxHeight()
+            ) {
+                RenderCatalogsColumn()
+            }
+
+            // Column 3: Grid (Her zaman 5 sütun - Hile 1)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                RenderGridContent(numCols = 5)
+            }
+        }
     }
 }
 
@@ -1012,61 +897,6 @@ private fun WuFilterChip(
     }
 }
 
-@Composable
-private fun WuTuneButton(
-    focusRequester: FocusRequester,
-    onClick: () -> Unit,
-    onFocus: () -> Unit,
-    onNavigateDown: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    val shape = remember { RoundedCornerShape(10.dp) }
-
-    Box(
-        modifier = modifier
-            .size(34.dp)
-            .clip(shape)
-            .background(if (isFocused) FocusStrongColor else ChipInactiveBg)
-            .border(
-                width = 1.dp,
-                color = if (isFocused) Color.White else FocusMutedColor,
-                shape = shape
-            )
-            .focusRequester(focusRequester)
-            .onFocusChanged {
-                isFocused = it.isFocused
-                if (it.isFocused) onFocus()
-            }
-            .onPreviewKeyEvent { event ->
-                if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
-                    when (event.nativeKeyEvent.keyCode) {
-                        AndroidKeyEvent.KEYCODE_DPAD_CENTER,
-                        AndroidKeyEvent.KEYCODE_ENTER,
-                        AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            onClick()
-                            true
-                        }
-                        AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
-                            onNavigateDown()
-                            true
-                        }
-                        else -> false
-                    }
-                } else false
-            }
-            .focusable()
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.Tune,
-            contentDescription = "Filter settings",
-            tint = if (isFocused) Color.White else TextMutedColor,
-            modifier = Modifier.size(16.dp)
-        )
-    }
-}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
