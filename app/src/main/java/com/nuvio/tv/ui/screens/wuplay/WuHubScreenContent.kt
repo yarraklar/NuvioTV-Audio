@@ -59,8 +59,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import com.nuvio.tv.LocalContentFocusRequester
+import com.nuvio.tv.LocalSidebarExpanded
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -97,7 +100,7 @@ private enum class FocusedSection {
     GENRES, CATALOGS, GRID, FILTERS
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun WuHubScreenContent(
     title: String,
@@ -245,9 +248,58 @@ fun WuHubScreenContent(
         }
     }
 
+    val isSidebarExpanded = LocalSidebarExpanded.current
+    val contentFocusRequester = LocalContentFocusRequester.current
+
+    // Restore focus to Genre (or active section) when returning from the left navigation drawer
+    LaunchedEffect(isSidebarExpanded) {
+        if (!isSidebarExpanded) {
+            delay(40)
+            if (!isCollapsed) {
+                val target = lastFocusedGenreIndex.coerceIn(
+                    0,
+                    (uiState.categories.size - 1).coerceAtLeast(0)
+                )
+                requestListFocusSmart(genreListState, getGenreRequester(target), target)
+            } else {
+                when (focusedSection) {
+                    FocusedSection.GRID -> {
+                        val target = lastFocusedGridIndex.coerceIn(0, (uiState.items.size - 1).coerceAtLeast(0))
+                        requestGridFocusSmart(gridState, getGridRequester(target), target)
+                    }
+                    else -> {
+                        val target = lastFocusedCatalogIndex.coerceIn(0, (uiState.visibleCatalogs.size - 1).coerceAtLeast(0))
+                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
+                    }
+                }
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .focusRequester(contentFocusRequester)
+            .focusRestorer {
+                if (!isCollapsed) {
+                    val target = lastFocusedGenreIndex.coerceIn(
+                        0,
+                        (uiState.categories.size - 1).coerceAtLeast(0)
+                    )
+                    getGenreRequester(target)
+                } else {
+                    when (focusedSection) {
+                        FocusedSection.GRID -> {
+                            val target = lastFocusedGridIndex.coerceIn(0, (uiState.items.size - 1).coerceAtLeast(0))
+                            getGridRequester(target)
+                        }
+                        else -> {
+                            val target = lastFocusedCatalogIndex.coerceIn(0, (uiState.visibleCatalogs.size - 1).coerceAtLeast(0))
+                            getCatalogRequester(target)
+                        }
+                    }
+                }
+            }
             .background(BgColor)
             .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp)
     ) {
@@ -288,10 +340,11 @@ fun WuHubScreenContent(
             }
 
             // Media Filter Chips: Movies, Shows, All, Tune
-            // focusProperties { left = Cancel } prevents left drawer from accidentally landing on filter buttons!
+            // canFocus = (focusedSection == FocusedSection.FILTERS) guarantees that focus NEVER
+            // leaks into filter chips from the drawer or 2D navigation!
             Row(
                 modifier = Modifier.focusProperties {
-                    left = FocusRequester.Cancel
+                    canFocus = (focusedSection == FocusedSection.FILTERS)
                 },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -579,6 +632,7 @@ fun WuHubScreenContent(
                                             if (index == 0) {
                                                 focusedSection = FocusedSection.FILTERS
                                                 coroutineScope.launch {
+                                                    delay(30)
                                                     val chip = when (uiState.mediaFilter) {
                                                         "movie" -> filterMoviesRequester
                                                         "series" -> filterShowsRequester
