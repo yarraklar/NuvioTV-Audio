@@ -155,25 +155,19 @@ fun WuHubScreenContent(
         }
     }
 
-    // Smart focus helper that does not force redundant scrolling
+    // Smart focus helper that requests focus immediately or scrolls if not yet visible
     fun requestListFocusSmart(
         state: LazyListState,
         requester: FocusRequester?,
         targetIndex: Int
     ) {
         if (requester == null) return
-        val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
-        if (isVisible) {
-            try {
-                requester.requestFocus()
-            } catch (_: Exception) {}
-        } else {
+        try {
+            requester.requestFocus()
+        } catch (_: Exception) {
             coroutineScope.launch {
-                state.animateScrollToItem(targetIndex)
-                delay(30)
-                try {
-                    requester.requestFocus()
-                } catch (_: Exception) {}
+                try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+                try { requester.requestFocus() } catch (_: Exception) {}
             }
         }
     }
@@ -184,31 +178,45 @@ fun WuHubScreenContent(
         targetIndex: Int
     ) {
         if (requester == null) return
-        val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
-        if (isVisible) {
-            try {
-                requester.requestFocus()
-            } catch (_: Exception) {}
-        } else {
+        try {
+            requester.requestFocus()
+        } catch (_: Exception) {
             coroutineScope.launch {
-                state.animateScrollToItem(targetIndex)
-                delay(30)
+                try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
+                try { requester.requestFocus() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    // Initial focus request on first genre (Action) with reliable retry
+    var initialFocusDone by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.categories) {
+        if (!initialFocusDone && uiState.categories.isNotEmpty()) {
+            for (attempt in 0..4) {
+                delay(if (attempt == 0) 30 else 50)
                 try {
-                    requester.requestFocus()
+                    val target = lastFocusedGenreIndex.coerceIn(0, uiState.categories.lastIndex)
+                    getGenreRequester(target).requestFocus()
+                    focusedSection = FocusedSection.GENRES
+                    initialFocusDone = true
+                    break
                 } catch (_: Exception) {}
             }
         }
     }
 
-    // Initial focus request on first genre (Action)
-    var initialFocusDone by remember { mutableStateOf(false) }
-    LaunchedEffect(uiState.categories) {
-        if (!initialFocusDone && uiState.categories.isNotEmpty()) {
-            delay(120)
-            try {
-                getGenreRequester(0).requestFocus()
-                initialFocusDone = true
-            } catch (_: Exception) {}
+    // Reset grid scroll & focused index whenever category or catalog changes
+    LaunchedEffect(uiState.selectedCategoryIndex, uiState.selectedCatalogIndex) {
+        lastFocusedGridIndex = 0
+        gridFocusRequesters.clear()
+        try { gridState.scrollToItem(0) } catch (_: Exception) {}
+    }
+
+    // When items update, ensure grid is at top if not currently browsing grid
+    LaunchedEffect(uiState.items) {
+        if (focusedSection != FocusedSection.GRID) {
+            lastFocusedGridIndex = 0
+            try { gridState.scrollToItem(0) } catch (_: Exception) {}
         }
     }
 
@@ -339,6 +347,7 @@ fun WuHubScreenContent(
                 WuFilterChip(
                     text = stringResource(R.string.wu_filter_movies),
                     selected = uiState.mediaFilter == "movie",
+                    canFocus = (focusedSection == FocusedSection.FILTERS),
                     focusRequester = filterMoviesRequester,
                     onClick = { onSelectFilter("movie") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
@@ -365,6 +374,7 @@ fun WuHubScreenContent(
                 WuFilterChip(
                     text = stringResource(R.string.wu_filter_shows),
                     selected = uiState.mediaFilter == "series",
+                    canFocus = (focusedSection == FocusedSection.FILTERS),
                     focusRequester = filterShowsRequester,
                     onClick = { onSelectFilter("series") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
@@ -381,6 +391,7 @@ fun WuHubScreenContent(
                 WuFilterChip(
                     text = stringResource(R.string.wu_filter_all),
                     selected = uiState.mediaFilter == "all",
+                    canFocus = (focusedSection == FocusedSection.FILTERS),
                     focusRequester = filterAllRequester,
                     onClick = { onSelectFilter("all") },
                     onFocus = { focusedSection = FocusedSection.FILTERS },
@@ -470,6 +481,7 @@ fun WuHubScreenContent(
                                 if (index != uiState.selectedCategoryIndex) {
                                     lastFocusedCatalogIndex = 0
                                     lastFocusedGridIndex = 0
+                                    gridFocusRequesters.clear()
                                     coroutineScope.launch {
                                         try { catalogListState.scrollToItem(0) } catch (_: Exception) {}
                                         try { gridState.scrollToItem(0) } catch (_: Exception) {}
@@ -482,17 +494,14 @@ fun WuHubScreenContent(
                             if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
                                 when (event.nativeKeyEvent.keyCode) {
                                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                        // Collapse genre column and move to catalog column
+                                        // Immediately collapse genre column and move to catalog column
                                         focusedSection = FocusedSection.CATALOGS
                                         isCollapsed = true
                                         val target = lastFocusedCatalogIndex.coerceIn(
                                             0,
                                             (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
                                         )
-                                        coroutineScope.launch {
-                                            delay(30)
-                                            requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
-                                        }
+                                        requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
                                         true
                                     }
                                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> false
@@ -538,6 +547,11 @@ fun WuHubScreenContent(
                                 focusedSection = FocusedSection.CATALOGS
                                 lastFocusedCatalogIndex = index
                                 if (index != uiState.selectedCatalogIndex) {
+                                    lastFocusedGridIndex = 0
+                                    gridFocusRequesters.clear()
+                                    coroutineScope.launch {
+                                        try { gridState.scrollToItem(0) } catch (_: Exception) {}
+                                    }
                                     onSelectCatalog(index)
                                 }
                             }
@@ -553,10 +567,7 @@ fun WuHubScreenContent(
                                             0,
                                             (uiState.categories.size - 1).coerceAtLeast(0)
                                         )
-                                        coroutineScope.launch {
-                                            delay(35)
-                                            requestListFocusSmart(genreListState, getGenreRequester(target), target)
-                                        }
+                                        requestListFocusSmart(genreListState, getGenreRequester(target), target)
                                         true
                                     }
                                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -572,13 +583,13 @@ fun WuHubScreenContent(
                                         // ONLY jump to filter buttons if consciously pressing UP from index 0!
                                         if (index == 0) {
                                             focusedSection = FocusedSection.FILTERS
+                                            val chip = when (uiState.mediaFilter) {
+                                                "movie" -> filterMoviesRequester
+                                                "series" -> filterShowsRequester
+                                                else -> filterAllRequester
+                                            }
                                             coroutineScope.launch {
-                                                delay(30)
-                                                val chip = when (uiState.mediaFilter) {
-                                                    "movie" -> filterMoviesRequester
-                                                    "series" -> filterShowsRequester
-                                                    else -> filterAllRequester
-                                                }
+                                                delay(20)
                                                 try { chip.requestFocus() } catch (_: Exception) {}
                                             }
                                             true
@@ -738,6 +749,7 @@ fun WuHubScreenContent(
                     modifier = Modifier
                         .width(150.dp)
                         .fillMaxHeight()
+                        .focusProperties { canFocus = !isCollapsed }
                 ) {
                     RenderGenresColumn()
                 }
@@ -824,6 +836,7 @@ private fun WuTextPillItem(
 private fun WuFilterChip(
     text: String,
     selected: Boolean,
+    canFocus: Boolean,
     focusRequester: FocusRequester,
     onClick: () -> Unit,
     onFocus: () -> Unit,
@@ -854,6 +867,9 @@ private fun WuFilterChip(
                 },
                 shape = shape
             )
+            .focusProperties {
+                this.canFocus = canFocus
+            }
             .focusRequester(focusRequester)
             .onFocusChanged {
                 isFocused = it.isFocused
@@ -883,8 +899,8 @@ private fun WuFilterChip(
                     }
                 } else false
             }
-            .focusable()
-            .clickable(onClick = onClick)
+            .focusable(enabled = canFocus)
+            .clickable(enabled = canFocus, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
