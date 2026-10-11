@@ -2294,7 +2294,8 @@
     <string name="nav_settings">Settings</string>
     <string name="wu_filter_all">All</string>
     <string name="wu_filter_movies">Movies</string>
-    <string name="wu_filter_series">Series</string>
+    <string name="wu_filter_shows">Shows</string>
+    <string name="wu_filter_series">Shows</string>
     <string name="wu_empty_items">No items found</string>
     <string name="action_select">Select</string>
     <string name="settings_rounded_ui">Rounded UI</string>

@@ -2294,6 +2294,7 @@
     <string name="nav_settings">Ayarlar</string>
     <string name="wu_filter_all">Tümü</string>
     <string name="wu_filter_movies">Filmler</string>
+    <string name="wu_filter_shows">Diziler</string>
     <string name="wu_filter_series">Diziler</string>
     <string name="wu_empty_items">İçerik bulunamadı</string>
     <string name="action_select">Seç</string>

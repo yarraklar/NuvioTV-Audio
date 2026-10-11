@@ -1,42 +1,99 @@
 package com.nuvio.tv.ui.screens.wuplay
 
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.FilterChip
-import androidx.tv.material3.FilterChipDefaults
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
 import com.nuvio.tv.R
+import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.ErrorState
-import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.LoadingIndicator
-import com.nuvio.tv.ui.components.PosterCardDefaults
-import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val BgColor = Color(0xFF0F0F10)
+private val CardBgColor = Color(0xFF232326)
+private val AccentColor = Color(0xFFD95F6A)
+private val FocusMutedColor = Color(0xFF3A3A3C)
+private val FocusStrongColor = Color(0xFF4C4C4E)
+private val ChipInactiveBg = Color(0xFF1A1A1C)
+private val TextPrimaryColor = Color(0xFFE8E8E8)
+private val TextMutedColor = Color(0xFFA8A8A8)
+
+private enum class FocusedSection {
+    GENRES, CATALOGS, GRID, FILTERS
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -51,174 +108,762 @@ fun WuHubScreenContent(
     onNavigateToDetail: (String, String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val posterCardStyle = PosterCardDefaults.Style
+    val coroutineScope = rememberCoroutineScope()
+
+    var isCollapsed by rememberSaveable { mutableStateOf(false) }
+    var focusedSection by remember { mutableStateOf(FocusedSection.GENRES) }
+
+    var lastFocusedGenreIndex by rememberSaveable { mutableIntStateOf(0) }
+    var lastFocusedCatalogIndex by rememberSaveable { mutableIntStateOf(0) }
+    var lastFocusedGridIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    val genreListState = rememberLazyListState()
+    val catalogListState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+
+    val genreFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
+    val catalogFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
+    val gridFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
+
+    val filterMoviesRequester = remember { FocusRequester() }
+    val filterShowsRequester = remember { FocusRequester() }
+    val filterAllRequester = remember { FocusRequester() }
+    val filterSettingsRequester = remember { FocusRequester() }
+
+    fun getGenreRequester(index: Int): FocusRequester =
+        genreFocusRequesters.getOrPut(index) { FocusRequester() }
+
+    fun getCatalogRequester(index: Int): FocusRequester =
+        catalogFocusRequesters.getOrPut(index) { FocusRequester() }
+
+    fun getGridRequester(index: Int): FocusRequester =
+        gridFocusRequesters.getOrPut(index) { FocusRequester() }
+
+    // Initial focus request on first genre (Action)
+    var initialFocusDone by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.categories) {
+        if (!initialFocusDone && uiState.categories.isNotEmpty()) {
+            delay(120)
+            try {
+                getGenreRequester(0).requestFocus()
+                initialFocusDone = true
+            } catch (_: Exception) {}
+        }
+    }
+
+    // Back handling on TV remote: Grid -> Catalogs -> Genres
+    BackHandler(enabled = isCollapsed || focusedSection == FocusedSection.GRID) {
+        if (focusedSection == FocusedSection.GRID) {
+            coroutineScope.launch {
+                val target = lastFocusedCatalogIndex.coerceIn(
+                    0,
+                    (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                )
+                if (target in uiState.visibleCatalogs.indices) {
+                    catalogListState.scrollToItem((target - 1).coerceAtLeast(0))
+                    delay(30)
+                    try {
+                        getCatalogRequester(target).requestFocus()
+                    } catch (_: Exception) {}
+                }
+            }
+        } else if (isCollapsed) {
+            isCollapsed = false
+            coroutineScope.launch {
+                val target = lastFocusedGenreIndex.coerceIn(
+                    0,
+                    (uiState.categories.size - 1).coerceAtLeast(0)
+                )
+                if (target in uiState.categories.indices) {
+                    genreListState.scrollToItem((target - 1).coerceAtLeast(0))
+                    delay(40)
+                    try {
+                        getGenreRequester(target).requestFocus()
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
-            .padding(horizontal = NuvioTheme.spacing.xxxl)
+            .background(BgColor)
+            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-
-        if (showBuiltInHeader) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = NuvioTheme.colors.TextPrimary
-            )
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
-        }
-
-        // Category Chips (Decades / Genres)
-        if (uiState.categories.isNotEmpty()) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
-                contentPadding = PaddingValues(vertical = NuvioTheme.spacing.xs)
-            ) {
-                itemsIndexed(uiState.categories, key = { _, cat -> cat.slug }) { index, category ->
-                    FilterChip(
-                        selected = index == uiState.selectedCategoryIndex,
-                        onClick = { onSelectCategory(index) },
-                        colors = FilterChipDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            selectedContainerColor = NuvioTheme.colors.Secondary.copy(alpha = 0.25f),
-                            focusedSelectedContainerColor = NuvioTheme.colors.Secondary,
-                            contentColor = NuvioTheme.colors.TextSecondary,
-                            focusedContentColor = NuvioTheme.colors.TextPrimary,
-                            selectedContentColor = NuvioTheme.colors.TextPrimary,
-                            focusedSelectedContentColor = NuvioTheme.colors.TextPrimary
-                        ),
-                        shape = FilterChipDefaults.shape(shape = RoundedCornerShape(20.dp))
-                    ) {
-                        Text(
-                            text = category.name,
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
-        }
-
-        // Filter Chips (All, Movies, Series)
+        // Top Bar
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf(
-                "all" to stringResource(R.string.wu_filter_all),
-                "movie" to stringResource(R.string.wu_filter_movies),
-                "series" to stringResource(R.string.wu_filter_series)
-            ).forEach { (key, label) ->
-                FilterChip(
-                    selected = uiState.mediaFilter == key,
-                    onClick = { onSelectFilter(key) },
-                    colors = FilterChipDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
-                        focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                        selectedContainerColor = NuvioTheme.colors.Secondary.copy(alpha = 0.25f),
-                        focusedSelectedContainerColor = NuvioTheme.colors.Secondary,
-                        contentColor = NuvioTheme.colors.TextSecondary,
-                        focusedContentColor = NuvioTheme.colors.TextPrimary,
-                        selectedContentColor = NuvioTheme.colors.TextPrimary,
-                        focusedSelectedContentColor = NuvioTheme.colors.TextPrimary
-                    ),
-                    shape = FilterChipDefaults.shape(shape = RoundedCornerShape(20.dp))
+            // Genre column title (collapses away with Column 1)
+            AnimatedVisibility(
+                visible = !isCollapsed,
+                enter = slideInHorizontally(
+                    initialOffsetX = { -it },
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + expandHorizontally(
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(140)),
+                exit = slideOutHorizontally(
+                    targetOffsetX = { -it },
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + shrinkHorizontally(
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(140))
+            ) {
+                Box(
+                    modifier = Modifier.width(150.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium
+                        text = title,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimaryColor
+                    )
+                }
+            }
+
+            // Media Filter Chips: Movies, Shows, All, Tune
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WuFilterChip(
+                    text = stringResource(R.string.wu_filter_movies),
+                    selected = uiState.mediaFilter == "movie",
+                    focusRequester = filterMoviesRequester,
+                    onClick = { onSelectFilter("movie") },
+                    onFocus = { focusedSection = FocusedSection.FILTERS },
+                    onNavigateDown = {
+                        coroutineScope.launch {
+                            if (isCollapsed) {
+                                val target = lastFocusedCatalogIndex.coerceIn(
+                                    0,
+                                    (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                                )
+                                getCatalogRequester(target).requestFocus()
+                            } else {
+                                val target = lastFocusedGenreIndex.coerceIn(
+                                    0,
+                                    (uiState.categories.size - 1).coerceAtLeast(0)
+                                )
+                                getGenreRequester(target).requestFocus()
+                            }
+                        }
+                    },
+                    onNavigateLeft = {
+                        if (!isCollapsed) {
+                            coroutineScope.launch {
+                                val target = lastFocusedGenreIndex.coerceIn(
+                                    0,
+                                    (uiState.categories.size - 1).coerceAtLeast(0)
+                                )
+                                getGenreRequester(target).requestFocus()
+                            }
+                        }
+                    }
+                )
+
+                WuFilterChip(
+                    text = stringResource(R.string.wu_filter_shows),
+                    selected = uiState.mediaFilter == "series",
+                    focusRequester = filterShowsRequester,
+                    onClick = { onSelectFilter("series") },
+                    onFocus = { focusedSection = FocusedSection.FILTERS },
+                    onNavigateDown = {
+                        coroutineScope.launch {
+                            val target = lastFocusedCatalogIndex.coerceIn(
+                                0,
+                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                            )
+                            getCatalogRequester(target).requestFocus()
+                        }
+                    }
+                )
+
+                WuFilterChip(
+                    text = stringResource(R.string.wu_filter_all),
+                    selected = uiState.mediaFilter == "all",
+                    focusRequester = filterAllRequester,
+                    onClick = { onSelectFilter("all") },
+                    onFocus = { focusedSection = FocusedSection.FILTERS },
+                    onNavigateDown = {
+                        coroutineScope.launch {
+                            val target = lastFocusedCatalogIndex.coerceIn(
+                                0,
+                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                            )
+                            getCatalogRequester(target).requestFocus()
+                        }
+                    }
+                )
+
+                WuTuneButton(
+                    focusRequester = filterSettingsRequester,
+                    onFocus = { focusedSection = FocusedSection.FILTERS },
+                    onNavigateDown = {
+                        coroutineScope.launch {
+                            val target = lastFocusedCatalogIndex.coerceIn(
+                                0,
+                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                            )
+                            getCatalogRequester(target).requestFocus()
+                        }
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.width(26.dp))
+
+            // Breadcrumbs: Popular | Action
+            val currentCatalogName = uiState.visibleCatalogs.getOrNull(uiState.selectedCatalogIndex)?.name.orEmpty()
+            val currentGenreName = uiState.categories.getOrNull(uiState.selectedCategoryIndex)?.name.orEmpty()
+
+            if (currentCatalogName.isNotBlank() || currentGenreName.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = currentCatalogName,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimaryColor
+                    )
+                    if (currentCatalogName.isNotBlank() && currentGenreName.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(AccentColor)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+                    Text(
+                        text = currentGenreName,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = TextMutedColor
                     )
                 }
             }
         }
 
-        // Section / Catalog Chips
-        if (uiState.visibleCatalogs.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
-                contentPadding = PaddingValues(vertical = NuvioTheme.spacing.xs)
-            ) {
-                itemsIndexed(uiState.visibleCatalogs, key = { _, cat -> "${cat.id}_${cat.sourceId}" }) { index, catalog ->
-                    FilterChip(
-                        selected = index == uiState.selectedCatalogIndex,
-                        onClick = { onSelectCatalog(index) },
-                        colors = FilterChipDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            selectedContainerColor = NuvioTheme.colors.Secondary.copy(alpha = 0.25f),
-                            focusedSelectedContainerColor = NuvioTheme.colors.Secondary,
-                            contentColor = NuvioTheme.colors.TextSecondary,
-                            focusedContentColor = NuvioTheme.colors.TextPrimary,
-                            selectedContentColor = NuvioTheme.colors.TextPrimary,
-                            focusedSelectedContentColor = NuvioTheme.colors.TextPrimary
-                        ),
-                        shape = FilterChipDefaults.shape(shape = RoundedCornerShape(20.dp))
-                    ) {
-                        Text(
-                            text = catalog.name,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-            }
-        }
+        Spacer(modifier = Modifier.height(16.dp))
 
-        Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
-
-        // Content Area
-        Box(
+        // Main Horizontal Columns
+        Row(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            when {
-                uiState.isLoadingCategories || uiState.isLoadingScreen || uiState.isLoadingItems -> {
-                    LoadingIndicator(modifier = Modifier.align(Alignment.Center))
-                }
-                uiState.error != null && uiState.items.isEmpty() -> {
-                    ErrorState(
-                        message = uiState.error,
-                        onRetry = onRetry,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                uiState.items.isEmpty() -> {
-                    EmptyScreenState(
-                        title = stringResource(R.string.wu_empty_items),
-                        icon = Icons.Default.Search,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                else -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = posterCardStyle.width),
-                        contentPadding = PaddingValues(
-                            top = NuvioTheme.spacing.sm,
-                            bottom = NuvioTheme.spacing.xxxl
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl),
+            // Column 1: Genres (with slide collapse)
+            AnimatedVisibility(
+                visible = !isCollapsed,
+                enter = slideInHorizontally(
+                    initialOffsetX = { -it },
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + expandHorizontally(
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(140)),
+                exit = slideOutHorizontally(
+                    targetOffsetX = { -it },
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + shrinkHorizontally(
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(140))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(150.dp)
+                        .fillMaxHeight()
+                ) {
+                    LazyColumn(
+                        state = genreListState,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(end = 12.dp, bottom = 24.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(
-                            items = uiState.items,
-                            key = { index, item -> "${item.id}_${item.apiType}_$index" }
-                        ) { _, item ->
-                            GridContentCard(
-                                item = item,
-                                posterCardStyle = posterCardStyle,
-                                showLabel = true,
-                                onClick = { onNavigateToDetail(item.id, item.apiType, "") }
+                            items = uiState.categories,
+                            key = { _, cat -> cat.slug }
+                        ) { index, genre ->
+                            val isSelected = index == uiState.selectedCategoryIndex
+                            val isColumnFocused = focusedSection == FocusedSection.GENRES
+                            var isItemFocused by remember { mutableStateOf(false) }
+
+                            WuTextPillItem(
+                                text = genre.name,
+                                isSelected = isSelected,
+                                isFocused = isItemFocused,
+                                isColumnActive = isColumnFocused,
+                                activeColor = AccentColor,
+                                inactiveColor = AccentColor.copy(alpha = 0.35f),
+                                focusRequester = getGenreRequester(index),
+                                onFocusChanged = { focused ->
+                                    isItemFocused = focused
+                                    if (focused) {
+                                        focusedSection = FocusedSection.GENRES
+                                        lastFocusedGenreIndex = index
+                                        onSelectCategory(index)
+                                    }
+                                },
+                                onPreviewKeyEvent = { event ->
+                                    if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
+                                        when (event.nativeKeyEvent.keyCode) {
+                                            AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                                // Collapse genre column and move to catalog column
+                                                isCollapsed = true
+                                                coroutineScope.launch {
+                                                    val target = lastFocusedCatalogIndex.coerceIn(
+                                                        0,
+                                                        (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                                                    )
+                                                    if (target in uiState.visibleCatalogs.indices) {
+                                                        catalogListState.scrollToItem((target - 1).coerceAtLeast(0))
+                                                        delay(30)
+                                                        try {
+                                                            getCatalogRequester(target).requestFocus()
+                                                        } catch (_: Exception) {}
+                                                    }
+                                                }
+                                                true
+                                            }
+                                            AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                                                // Leave to Nuvio sidebar
+                                                false
+                                            }
+                                            AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                                                if (index == 0) {
+                                                    coroutineScope.launch {
+                                                        try {
+                                                            filterMoviesRequester.requestFocus()
+                                                        } catch (_: Exception) {}
+                                                    }
+                                                    true
+                                                } else false
+                                            }
+                                            else -> false
+                                        }
+                                    } else false
+                                }
                             )
                         }
                     }
                 }
+            }
+
+            // Column 2: Catalogs / Sub-categories
+            Box(
+                modifier = Modifier
+                    .width(150.dp)
+                    .fillMaxHeight()
+            ) {
+                LazyColumn(
+                    state = catalogListState,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(end = 16.dp, bottom = 24.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    itemsIndexed(
+                        items = uiState.visibleCatalogs,
+                        key = { _, cat -> "${cat.id}_${cat.sourceId}" }
+                    ) { index, catalog ->
+                        val isSelected = index == uiState.selectedCatalogIndex
+                        val isColumnFocused = focusedSection == FocusedSection.CATALOGS
+                        var isItemFocused by remember { mutableStateOf(false) }
+
+                        WuTextPillItem(
+                            text = catalog.name,
+                            isSelected = isSelected,
+                            isFocused = isItemFocused,
+                            isColumnActive = isColumnFocused,
+                            activeColor = AccentColor,
+                            inactiveColor = FocusMutedColor,
+                            focusRequester = getCatalogRequester(index),
+                            onFocusChanged = { focused ->
+                                isItemFocused = focused
+                                if (focused) {
+                                    focusedSection = FocusedSection.CATALOGS
+                                    lastFocusedCatalogIndex = index
+                                    onSelectCatalog(index)
+                                }
+                            },
+                            onPreviewKeyEvent = { event ->
+                                if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
+                                    when (event.nativeKeyEvent.keyCode) {
+                                        AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                                            // Expand genres column and focus last genre
+                                            isCollapsed = false
+                                            coroutineScope.launch {
+                                                val target = lastFocusedGenreIndex.coerceIn(
+                                                    0,
+                                                    (uiState.categories.size - 1).coerceAtLeast(0)
+                                                )
+                                                if (target in uiState.categories.indices) {
+                                                    genreListState.scrollToItem((target - 1).coerceAtLeast(0))
+                                                    delay(40)
+                                                    try {
+                                                        getGenreRequester(target).requestFocus()
+                                                    } catch (_: Exception) {}
+                                                }
+                                            }
+                                            true
+                                        }
+                                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                            // Move into poster grid
+                                            if (uiState.items.isNotEmpty()) {
+                                                coroutineScope.launch {
+                                                    val target = lastFocusedGridIndex.coerceIn(0, uiState.items.lastIndex)
+                                                    gridState.scrollToItem((target - 4).coerceAtLeast(0))
+                                                    delay(30)
+                                                    try {
+                                                        getGridRequester(target).requestFocus()
+                                                    } catch (_: Exception) {}
+                                                }
+                                                true
+                                            } else false
+                                        }
+                                        AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                                            if (index == 0) {
+                                                coroutineScope.launch {
+                                                    try {
+                                                        filterMoviesRequester.requestFocus()
+                                                    } catch (_: Exception) {}
+                                                }
+                                                true
+                                            } else false
+                                        }
+                                        else -> false
+                                    }
+                                } else false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Column 3: Poster Cards Grid
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                when {
+                    uiState.isLoadingCategories || uiState.isLoadingScreen || uiState.isLoadingItems -> {
+                        LoadingIndicator(modifier = Modifier.align(Alignment.Center))
+                    }
+                    uiState.error != null && uiState.items.isEmpty() -> {
+                        ErrorState(
+                            message = uiState.error,
+                            onRetry = onRetry,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    uiState.items.isEmpty() -> {
+                        EmptyScreenState(
+                            title = stringResource(R.string.wu_empty_items),
+                            icon = Icons.Default.Search,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    else -> {
+                        val numColumns = if (isCollapsed) 5 else 4
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(numColumns),
+                            state = gridState,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            itemsIndexed(
+                                items = uiState.items,
+                                key = { index, item -> "${item.id}_${item.apiType}_$index" }
+                            ) { index, item ->
+                                WuPosterCard(
+                                    item = item,
+                                    focusRequester = getGridRequester(index),
+                                    onFocused = {
+                                        focusedSection = FocusedSection.GRID
+                                        lastFocusedGridIndex = index
+                                    },
+                                    onClick = {
+                                        onNavigateToDetail(item.id, item.apiType, "")
+                                    },
+                                    onPreviewKeyEvent = { event ->
+                                        if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
+                                            when (event.nativeKeyEvent.keyCode) {
+                                                AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                                                    if (index % numColumns == 0) {
+                                                        coroutineScope.launch {
+                                                            val target = lastFocusedCatalogIndex.coerceIn(
+                                                                0,
+                                                                (uiState.visibleCatalogs.size - 1).coerceAtLeast(0)
+                                                            )
+                                                            if (target in uiState.visibleCatalogs.indices) {
+                                                                catalogListState.scrollToItem((target - 1).coerceAtLeast(0))
+                                                                delay(30)
+                                                                try {
+                                                                    getCatalogRequester(target).requestFocus()
+                                                                } catch (_: Exception) {}
+                                                            }
+                                                        }
+                                                        true
+                                                    } else false
+                                                }
+                                                AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                                                    if (index < numColumns) {
+                                                        coroutineScope.launch {
+                                                            try {
+                                                                filterAllRequester.requestFocus()
+                                                            } catch (_: Exception) {}
+                                                        }
+                                                        true
+                                                    } else false
+                                                }
+                                                else -> false
+                                            }
+                                        } else false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WuTextPillItem(
+    text: String,
+    isSelected: Boolean,
+    isFocused: Boolean,
+    isColumnActive: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
+    focusRequester: FocusRequester,
+    onFocusChanged: (Boolean) -> Unit,
+    onPreviewKeyEvent: (androidx.compose.ui.input.key.KeyEvent) -> Boolean,
+    modifier: Modifier = Modifier
+) {
+    val shape = remember { RoundedCornerShape(6.dp) }
+
+    val bgColor = when {
+        isFocused -> activeColor
+        isSelected && isColumnActive -> activeColor
+        isSelected && !isColumnActive -> inactiveColor
+        else -> Color.Transparent
+    }
+
+    val textColor = when {
+        isFocused || isSelected -> Color.White
+        else -> TextPrimaryColor
+    }
+
+    val fontWeight = when {
+        isFocused || isSelected -> FontWeight.SemiBold
+        else -> FontWeight.Normal
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .clip(shape)
+            .background(bgColor)
+            .focusRequester(focusRequester)
+            .onFocusChanged { state -> onFocusChanged(state.isFocused) }
+            .onPreviewKeyEvent(onPreviewKeyEvent)
+            .focusable()
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(
+            text = text,
+            fontSize = 15.sp,
+            fontWeight = fontWeight,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun WuFilterChip(
+    text: String,
+    selected: Boolean,
+    focusRequester: FocusRequester,
+    onClick: () -> Unit,
+    onFocus: () -> Unit,
+    onNavigateDown: () -> Unit,
+    onNavigateLeft: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val shape = remember { RoundedCornerShape(10.dp) }
+
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(
+                when {
+                    isFocused -> FocusStrongColor
+                    selected -> FocusMutedColor
+                    else -> ChipInactiveBg
+                }
+            )
+            .border(
+                width = 1.dp,
+                color = when {
+                    isFocused -> Color.White
+                    selected -> Color(0xFF3E3E40)
+                    else -> FocusMutedColor
+                },
+                shape = shape
+            )
+            .focusRequester(focusRequester)
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused) onFocus()
+            }
+            .onPreviewKeyEvent { event ->
+                if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
+                    when (event.nativeKeyEvent.keyCode) {
+                        AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                            onNavigateDown()
+                            true
+                        }
+                        AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                            if (onNavigateLeft != null) {
+                                onNavigateLeft()
+                                true
+                            } else false
+                        }
+                        else -> false
+                    }
+                } else false
+            }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 14.sp,
+            fontWeight = if (selected || isFocused) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected || isFocused) TextPrimaryColor else TextMutedColor
+        )
+    }
+}
+
+@Composable
+private fun WuTuneButton(
+    focusRequester: FocusRequester,
+    onFocus: () -> Unit,
+    onNavigateDown: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val shape = remember { RoundedCornerShape(10.dp) }
+
+    Box(
+        modifier = modifier
+            .size(34.dp)
+            .clip(shape)
+            .background(if (isFocused) FocusStrongColor else ChipInactiveBg)
+            .border(
+                width = 1.dp,
+                color = if (isFocused) Color.White else FocusMutedColor,
+                shape = shape
+            )
+            .focusRequester(focusRequester)
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused) onFocus()
+            }
+            .onPreviewKeyEvent { event ->
+                if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
+                    if (event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN) {
+                        onNavigateDown()
+                        true
+                    } else false
+                } else false
+            }
+            .focusable()
+            .clickable(onClick = {}),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.Tune,
+            contentDescription = "Filter settings",
+            tint = if (isFocused) Color.White else TextMutedColor,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun WuPosterCard(
+    item: MetaPreview,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    onPreviewKeyEvent: (androidx.compose.ui.input.key.KeyEvent) -> Boolean,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = remember { RoundedCornerShape(10.dp) }
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(2f / 3f)
+            .focusRequester(focusRequester)
+            .onFocusChanged { state ->
+                if (state.isFocused) onFocused()
+            }
+            .onPreviewKeyEvent(onPreviewKeyEvent),
+        shape = CardDefaults.shape(cardShape),
+        colors = CardDefaults.colors(
+            containerColor = CardBgColor,
+            focusedContainerColor = CardBgColor
+        ),
+        border = CardDefaults.border(
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = cardShape
+            )
+        ),
+        scale = CardDefaults.scale(focusedScale = 1.05f)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(cardShape)
+        ) {
+            val bgPainter = remember { ColorPainter(CardBgColor) }
+            if (item.poster.isNullOrBlank()) {
+                MonochromePosterPlaceholder()
+            } else {
+                AsyncImage(
+                    model = item.poster,
+                    contentDescription = item.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    placeholder = bgPainter,
+                    error = bgPainter
+                )
             }
         }
     }

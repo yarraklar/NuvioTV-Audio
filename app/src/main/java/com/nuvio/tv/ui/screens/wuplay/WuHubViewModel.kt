@@ -39,6 +39,9 @@ abstract class WuHubViewModel(
     private var loadScreenJob: Job? = null
     private var loadItemsJob: Job? = null
 
+    private val screensCache = mutableMapOf<String, com.nuvio.tv.data.remote.wuplay.WuScreenData>()
+    private val itemsCache = mutableMapOf<String, List<MetaPreview>>()
+
     init {
         loadCategories()
     }
@@ -88,31 +91,21 @@ abstract class WuHubViewModel(
 
         val slug = categories[index].slug
         loadScreenJob?.cancel()
+
+        val cachedScreen = screensCache[slug]
+        if (cachedScreen != null) {
+            applyScreenData(cachedScreen)
+            return
+        }
+
         loadScreenJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingScreen = true, error = null) }
+            kotlinx.coroutines.delay(160)
             val result = repository.getHubScreen(hubRef, slug)
             result.fold(
                 onSuccess = { screen ->
-                    val catalogsById = screen.catalogs.associateBy { it.id }
-                    val sortedCatalogs = screen.rows.mapNotNull { row -> catalogsById[row.catalogId] }
-                        .ifEmpty { screen.catalogs }
-
-                    val visible = sortedCatalogs.filter {
-                        repository.mediaMatches(it.mediaType, _uiState.value.mediaFilter)
-                    }
-
-                    _uiState.update {
-                        it.copy(
-                            allCatalogs = sortedCatalogs,
-                            visibleCatalogs = visible,
-                            selectedCatalogIndex = 0,
-                            isLoadingScreen = false
-                        )
-                    }
-
-                    if (visible.isNotEmpty()) {
-                        selectCatalog(0)
-                    }
+                    screensCache[slug] = screen
+                    applyScreenData(screen)
                 },
                 onFailure = { err ->
                     _uiState.update {
@@ -123,6 +116,29 @@ abstract class WuHubViewModel(
                     }
                 }
             )
+        }
+    }
+
+    private fun applyScreenData(screen: com.nuvio.tv.data.remote.wuplay.WuScreenData) {
+        val catalogsById = screen.catalogs.associateBy { it.id }
+        val sortedCatalogs = screen.rows.mapNotNull { row -> catalogsById[row.catalogId] }
+            .ifEmpty { screen.catalogs }
+
+        val visible = sortedCatalogs.filter {
+            repository.mediaMatches(it.mediaType, _uiState.value.mediaFilter)
+        }
+
+        _uiState.update {
+            it.copy(
+                allCatalogs = sortedCatalogs,
+                visibleCatalogs = visible,
+                selectedCatalogIndex = 0,
+                isLoadingScreen = false
+            )
+        }
+
+        if (visible.isNotEmpty()) {
+            selectCatalog(0)
         }
     }
 
@@ -149,6 +165,10 @@ abstract class WuHubViewModel(
         val visible = _uiState.value.visibleCatalogs
         if (index !in visible.indices) return
 
+        val catalog = visible[index]
+        val currentFilter = _uiState.value.mediaFilter
+        val cacheKey = "${catalog.id}_${catalog.sourceId}_$currentFilter"
+
         _uiState.update {
             it.copy(
                 selectedCatalogIndex = index,
@@ -158,14 +178,24 @@ abstract class WuHubViewModel(
             )
         }
 
-        val catalog = visible[index]
-        val currentFilter = _uiState.value.mediaFilter
+        val cachedItems = itemsCache[cacheKey]
+        if (cachedItems != null) {
+            _uiState.update {
+                it.copy(
+                    items = cachedItems,
+                    isLoadingItems = false
+                )
+            }
+            return
+        }
 
         loadItemsJob?.cancel()
         loadItemsJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(160)
             val result = repository.getCatalogItems(catalog, currentFilter)
             result.fold(
                 onSuccess = { items ->
+                    itemsCache[cacheKey] = items
                     _uiState.update {
                         it.copy(
                             items = items,
