@@ -140,7 +140,7 @@ fun WuHubScreenContent(
     fun getGridRequester(index: Int): FocusRequester =
         gridFocusRequesters.getOrPut(index) { FocusRequester() }
 
-    // Synchronize isCollapsed strictly with current section
+    // Strict synchronization of isCollapsed with focusedSection
     LaunchedEffect(focusedSection) {
         when (focusedSection) {
             FocusedSection.GENRES -> {
@@ -153,7 +153,7 @@ fun WuHubScreenContent(
         }
     }
 
-    // Helper for direct focus without redundant list scrolling
+    // Smart focus helper that does not force redundant scrolling
     fun requestListFocusSmart(
         state: LazyListState,
         requester: FocusRequester?,
@@ -285,7 +285,10 @@ fun WuHubScreenContent(
                     selected = uiState.mediaFilter == "movie",
                     focusRequester = filterMoviesRequester,
                     onClick = { onSelectFilter("movie") },
-                    onFocus = { focusedSection = FocusedSection.FILTERS },
+                    onFocus = {
+                        focusedSection = FocusedSection.FILTERS
+                        onSelectFilter("movie")
+                    },
                     onNavigateDown = {
                         focusedSection = FocusedSection.CATALOGS
                         val target = lastFocusedCatalogIndex.coerceIn(
@@ -311,7 +314,10 @@ fun WuHubScreenContent(
                     selected = uiState.mediaFilter == "series",
                     focusRequester = filterShowsRequester,
                     onClick = { onSelectFilter("series") },
-                    onFocus = { focusedSection = FocusedSection.FILTERS },
+                    onFocus = {
+                        focusedSection = FocusedSection.FILTERS
+                        onSelectFilter("series")
+                    },
                     onNavigateDown = {
                         focusedSection = FocusedSection.CATALOGS
                         val target = lastFocusedCatalogIndex.coerceIn(
@@ -327,7 +333,10 @@ fun WuHubScreenContent(
                     selected = uiState.mediaFilter == "all",
                     focusRequester = filterAllRequester,
                     onClick = { onSelectFilter("all") },
-                    onFocus = { focusedSection = FocusedSection.FILTERS },
+                    onFocus = {
+                        focusedSection = FocusedSection.FILTERS
+                        onSelectFilter("all")
+                    },
                     onNavigateDown = {
                         focusedSection = FocusedSection.CATALOGS
                         val target = lastFocusedCatalogIndex.coerceIn(
@@ -653,10 +662,7 @@ fun WuHubScreenContent(
                                                 else -> false
                                             }
                                         } else false
-                                    },
-                                    modifier = Modifier.animateItem(
-                                        placementSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-                                    )
+                                    }
                                 )
                             }
                         }
@@ -765,6 +771,12 @@ private fun WuFilterChip(
             .onPreviewKeyEvent { event ->
                 if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
                     when (event.nativeKeyEvent.keyCode) {
+                        AndroidKeyEvent.KEYCODE_DPAD_CENTER,
+                        AndroidKeyEvent.KEYCODE_ENTER,
+                        AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            onClick()
+                            true
+                        }
                         AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
                             onNavigateDown()
                             true
@@ -871,6 +883,7 @@ private fun WuPosterCard(
                 shape = cardShape
             )
         ),
+        // 1.035f scale + 18dp top padding ensures the card never overflows over the top bar buttons!
         scale = CardDefaults.scale(focusedScale = 1.035f)
     ) {
         Box(

@@ -41,7 +41,9 @@ abstract class WuHubViewModel(
 
     private val screensCache = mutableMapOf<String, com.nuvio.tv.data.remote.wuplay.WuScreenData>()
     private val itemsCache = mutableMapOf<String, List<MetaPreview>>()
-    private val selectedCatalogPerGenre = mutableMapOf<String, Int>()
+
+    private var screenGeneration = 0
+    private var itemsGeneration = 0
 
     init {
         loadCategories()
@@ -85,15 +87,13 @@ abstract class WuHubViewModel(
             return
         }
 
+        val gen = ++screenGeneration
         val slug = categories[index].slug
-        val targetCatalogIndex = 0
 
         _uiState.update {
             it.copy(
                 selectedCategoryIndex = index,
-                selectedCatalogIndex = 0,
-                allCatalogs = emptyList(),
-                visibleCatalogs = emptyList()
+                selectedCatalogIndex = 0
             )
         }
 
@@ -101,25 +101,31 @@ abstract class WuHubViewModel(
 
         val cachedScreen = screensCache[slug]
         if (cachedScreen != null) {
-            applyScreenData(cachedScreen, targetCatalogIndex)
+            applyScreenData(cachedScreen, 0, gen)
             return
         }
 
         loadScreenJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingScreen = true, error = null) }
-            kotlinx.coroutines.delay(160)
+            kotlinx.coroutines.delay(140)
+            if (gen != screenGeneration) return@launch
+
             val result = repository.getHubScreen(hubRef, slug)
+            if (gen != screenGeneration) return@launch
+
             result.fold(
                 onSuccess = { screen ->
                     screensCache[slug] = screen
-                    applyScreenData(screen, targetCatalogIndex)
+                    applyScreenData(screen, 0, gen)
                 },
                 onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingScreen = false,
-                            error = err.message ?: "Failed to load screen data"
-                        )
+                    if (gen == screenGeneration) {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingScreen = false,
+                                error = err.message ?: "Failed to load screen data"
+                            )
+                        }
                     }
                 }
             )
@@ -128,8 +134,11 @@ abstract class WuHubViewModel(
 
     private fun applyScreenData(
         screen: com.nuvio.tv.data.remote.wuplay.WuScreenData,
-        targetCatalogIndex: Int = 0
+        targetCatalogIndex: Int = 0,
+        generation: Int = screenGeneration
     ) {
+        if (generation != screenGeneration) return
+
         val catalogsById = screen.catalogs.associateBy { it.id }
         val sortedCatalogs = screen.rows.mapNotNull { row -> catalogsById[row.catalogId] }
             .ifEmpty { screen.catalogs }
@@ -176,12 +185,7 @@ abstract class WuHubViewModel(
         val visible = _uiState.value.visibleCatalogs
         if (index !in visible.indices) return
 
-        val currentGenreSlug = _uiState.value.categories
-            .getOrNull(_uiState.value.selectedCategoryIndex)?.slug
-        if (currentGenreSlug != null) {
-            selectedCatalogPerGenre[currentGenreSlug] = index
-        }
-
+        val gen = ++itemsGeneration
         val catalog = visible[index]
         val currentFilter = _uiState.value.mediaFilter
         val cacheKey = "${catalog.id}_${catalog.sourceId}_$currentFilter"
@@ -207,24 +211,32 @@ abstract class WuHubViewModel(
 
         loadItemsJob?.cancel()
         loadItemsJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(160)
+            kotlinx.coroutines.delay(140)
+            if (gen != itemsGeneration) return@launch
+
             val result = repository.getCatalogItems(catalog, currentFilter)
+            if (gen != itemsGeneration) return@launch
+
             result.fold(
                 onSuccess = { items ->
                     itemsCache[cacheKey] = items
-                    _uiState.update {
-                        it.copy(
-                            items = items,
-                            isLoadingItems = false
-                        )
+                    if (gen == itemsGeneration) {
+                        _uiState.update {
+                            it.copy(
+                                items = items,
+                                isLoadingItems = false
+                            )
+                        }
                     }
                 },
                 onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingItems = false,
-                            error = err.message ?: "Failed to load items"
-                        )
+                    if (gen == itemsGeneration) {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingItems = false,
+                                error = err.message ?: "Failed to load items"
+                            )
+                        }
                     }
                 }
             )
