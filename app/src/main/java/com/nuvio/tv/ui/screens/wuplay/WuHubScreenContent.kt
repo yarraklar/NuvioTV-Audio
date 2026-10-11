@@ -78,7 +78,9 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.R
+import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.ErrorState
 import com.nuvio.tv.ui.components.LoadingIndicator
@@ -192,8 +194,8 @@ fun WuHubScreenContent(
     var initialFocusDone by remember { mutableStateOf(false) }
     LaunchedEffect(uiState.categories) {
         if (!initialFocusDone && uiState.categories.isNotEmpty()) {
-            for (attempt in 0..4) {
-                delay(if (attempt == 0) 30 else 50)
+            for (attempt in 0..15) {
+                delay(if (attempt == 0) 50 else 80)
                 try {
                     val target = lastFocusedGenreIndex.coerceIn(0, uiState.categories.lastIndex)
                     getGenreRequester(target).requestFocus()
@@ -205,10 +207,43 @@ fun WuHubScreenContent(
         }
     }
 
+    // Placeholder items displayed while cold-loading so grid is immediately interactive and focusable
+    val placeholderItems = remember {
+        List(15) { index ->
+            MetaPreview(
+                id = "placeholder_$index",
+                type = ContentType.MOVIE,
+                name = "",
+                poster = null,
+                posterShape = PosterShape.POSTER,
+                background = null,
+                logo = null,
+                description = null,
+                releaseInfo = null,
+                imdbRating = null,
+                genres = emptyList()
+            )
+        }
+    }
+    val displayItems = remember(
+        uiState.items,
+        placeholderItems,
+        uiState.isLoadingItems,
+        uiState.isLoadingScreen,
+        uiState.isLoadingCategories
+    ) {
+        if (uiState.items.isNotEmpty()) {
+            uiState.items
+        } else if (uiState.isLoadingCategories || uiState.isLoadingScreen || uiState.isLoadingItems) {
+            placeholderItems
+        } else {
+            emptyList()
+        }
+    }
+
     // Reset grid scroll & focused index whenever category or catalog changes
     LaunchedEffect(uiState.selectedCategoryIndex, uiState.selectedCatalogIndex) {
         lastFocusedGridIndex = 0
-        gridFocusRequesters.clear()
         try { gridState.scrollToItem(0) } catch (_: Exception) {}
     }
 
@@ -217,6 +252,30 @@ fun WuHubScreenContent(
         if (focusedSection != FocusedSection.GRID) {
             lastFocusedGridIndex = 0
             try { gridState.scrollToItem(0) } catch (_: Exception) {}
+        } else if (uiState.items.isNotEmpty()) {
+            if (lastFocusedGridIndex > uiState.items.lastIndex) {
+                lastFocusedGridIndex = uiState.items.lastIndex
+                try {
+                    getGridRequester(lastFocusedGridIndex).requestFocus()
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    // Automatically recover genre focus when column 1 opens
+    LaunchedEffect(isCollapsed) {
+        if (!isCollapsed && focusedSection == FocusedSection.GENRES) {
+            val target = lastFocusedGenreIndex.coerceIn(
+                0,
+                (uiState.categories.size - 1).coerceAtLeast(0)
+            )
+            for (attempt in 0..6) {
+                delay(if (attempt == 0) 10 else 25)
+                try {
+                    getGenreRequester(target).requestFocus()
+                    break
+                } catch (_: Exception) {}
+            }
         }
     }
 
@@ -237,8 +296,14 @@ fun WuHubScreenContent(
                 (uiState.categories.size - 1).coerceAtLeast(0)
             )
             coroutineScope.launch {
-                delay(35)
-                requestListFocusSmart(genreListState, getGenreRequester(target), target)
+                for (attempt in 0..5) {
+                    try {
+                        getGenreRequester(target).requestFocus()
+                        break
+                    } catch (_: Exception) {
+                        delay(16)
+                    }
+                }
             }
         }
     }
@@ -259,7 +324,7 @@ fun WuHubScreenContent(
             } else {
                 when (focusedSection) {
                     FocusedSection.GRID -> {
-                        val target = lastFocusedGridIndex.coerceIn(0, (uiState.items.size - 1).coerceAtLeast(0))
+                        val target = lastFocusedGridIndex.coerceIn(0, (displayItems.size - 1).coerceAtLeast(0))
                         requestGridFocusSmart(gridState, getGridRequester(target), target)
                     }
                     else -> {
@@ -285,7 +350,7 @@ fun WuHubScreenContent(
                 } else {
                     when (focusedSection) {
                         FocusedSection.GRID -> {
-                            val target = lastFocusedGridIndex.coerceIn(0, (uiState.items.size - 1).coerceAtLeast(0))
+                            val target = lastFocusedGridIndex.coerceIn(0, (displayItems.size - 1).coerceAtLeast(0))
                             getGridRequester(target)
                         }
                         else -> {
@@ -481,7 +546,6 @@ fun WuHubScreenContent(
                                 if (index != uiState.selectedCategoryIndex) {
                                     lastFocusedCatalogIndex = 0
                                     lastFocusedGridIndex = 0
-                                    gridFocusRequesters.clear()
                                     coroutineScope.launch {
                                         try { catalogListState.scrollToItem(0) } catch (_: Exception) {}
                                         try { gridState.scrollToItem(0) } catch (_: Exception) {}
@@ -548,7 +612,6 @@ fun WuHubScreenContent(
                                 lastFocusedCatalogIndex = index
                                 if (index != uiState.selectedCatalogIndex) {
                                     lastFocusedGridIndex = 0
-                                    gridFocusRequesters.clear()
                                     coroutineScope.launch {
                                         try { gridState.scrollToItem(0) } catch (_: Exception) {}
                                     }
@@ -567,14 +630,24 @@ fun WuHubScreenContent(
                                             0,
                                             (uiState.categories.size - 1).coerceAtLeast(0)
                                         )
-                                        requestListFocusSmart(genreListState, getGenreRequester(target), target)
+                                        coroutineScope.launch {
+                                            try { genreListState.scrollToItem(target) } catch (_: Exception) {}
+                                            for (attempt in 0..6) {
+                                                try {
+                                                    getGenreRequester(target).requestFocus()
+                                                    break
+                                                } catch (_: Exception) {
+                                                    delay(16)
+                                                }
+                                            }
+                                        }
                                         true
                                     }
                                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
                                         // Move into poster grid without jumping
-                                        if (uiState.items.isNotEmpty()) {
+                                        if (displayItems.isNotEmpty()) {
                                             focusedSection = FocusedSection.GRID
-                                            val target = lastFocusedGridIndex.coerceIn(0, uiState.items.lastIndex)
+                                            val target = lastFocusedGridIndex.coerceIn(0, displayItems.lastIndex)
                                             requestGridFocusSmart(gridState, getGridRequester(target), target)
                                             true
                                         } else false
@@ -608,18 +681,14 @@ fun WuHubScreenContent(
         fun RenderGridContent(numCols: Int, gridModifier: Modifier = Modifier) {
             Box(modifier = gridModifier.fillMaxSize()) {
                 when {
-                    // Only show LoadingIndicator if items list is totally empty (cold start)
-                    uiState.items.isEmpty() && (uiState.isLoadingCategories || uiState.isLoadingScreen || uiState.isLoadingItems) -> {
-                        LoadingIndicator(modifier = Modifier.align(Alignment.Center))
-                    }
-                    uiState.error != null && uiState.items.isEmpty() -> {
+                    uiState.error != null && displayItems.isEmpty() -> {
                         ErrorState(
                             message = uiState.error,
                             onRetry = onRetry,
                             modifier = Modifier.align(Alignment.Center)
                         )
                     }
-                    uiState.items.isEmpty() -> {
+                    displayItems.isEmpty() -> {
                         EmptyScreenState(
                             title = stringResource(R.string.wu_empty_items),
                             icon = Icons.Default.Search,
@@ -637,8 +706,8 @@ fun WuHubScreenContent(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             itemsIndexed(
-                                items = uiState.items,
-                                key = { _, item -> "${item.id}_${item.apiType}" }
+                                items = displayItems,
+                                key = { index, _ -> index }
                             ) { index, item ->
                                 WuPosterCard(
                                     item = item,
@@ -648,7 +717,9 @@ fun WuHubScreenContent(
                                         lastFocusedGridIndex = index
                                     },
                                     onClick = {
-                                        onNavigateToDetail(item.id, item.apiType, "")
+                                        if (!item.id.startsWith("placeholder_")) {
+                                            onNavigateToDetail(item.id, item.apiType, "")
+                                        }
                                     },
                                     onPreviewKeyEvent = { event ->
                                         if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
@@ -656,7 +727,7 @@ fun WuHubScreenContent(
                                                 // STRICT COLUMN NAVIGATION: Moving down always stays in the exact same column!
                                                 AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
                                                     val nextRowIndex = index + numCols
-                                                    if (nextRowIndex in uiState.items.indices) {
+                                                    if (nextRowIndex in displayItems.indices) {
                                                         requestGridFocusSmart(
                                                             gridState,
                                                             getGridRequester(nextRowIndex),
@@ -705,7 +776,7 @@ fun WuHubScreenContent(
                                                         true
                                                     } else {
                                                         val rightIndex = index + 1
-                                                        if (rightIndex in uiState.items.indices) {
+                                                        if (rightIndex in displayItems.indices) {
                                                             requestGridFocusSmart(gridState, getGridRequester(rightIndex), rightIndex)
                                                             true
                                                         } else false
@@ -749,7 +820,6 @@ fun WuHubScreenContent(
                     modifier = Modifier
                         .width(150.dp)
                         .fillMaxHeight()
-                        .focusProperties { canFocus = !isCollapsed }
                 ) {
                     RenderGenresColumn()
                 }
