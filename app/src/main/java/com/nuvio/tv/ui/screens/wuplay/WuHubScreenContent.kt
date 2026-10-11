@@ -188,9 +188,9 @@ fun WuHubScreenContent(
         coroutineScope.launch {
             val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
             if (!isVisible) {
-                try { state.animateScrollToItem(targetIndex) } catch (_: Exception) {}
+                try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
             }
-            for (attempt in 0..5) {
+            for (attempt in 0..8) {
                 try {
                     requester.requestFocus()
                     break
@@ -214,9 +214,9 @@ fun WuHubScreenContent(
         coroutineScope.launch {
             val isVisible = state.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
             if (!isVisible) {
-                try { state.animateScrollToItem(targetIndex) } catch (_: Exception) {}
+                try { state.scrollToItem(targetIndex) } catch (_: Exception) {}
             }
-            for (attempt in 0..5) {
+            for (attempt in 0..8) {
                 if (focusedSection != FocusedSection.GRID) break
                 try {
                     requester.requestFocus()
@@ -413,7 +413,7 @@ fun WuHubScreenContent(
                 0,
                 (displayGenres.size - 1).coerceAtLeast(0)
             )
-            for (attempt in 0..6) {
+            for (attempt in 0..8) {
                 if (focusedSection != FocusedSection.GENRES) break
                 delay(if (attempt == 0) 10 else 25)
                 try {
@@ -424,9 +424,16 @@ fun WuHubScreenContent(
         }
     }
 
-    // Back handling on TV remote: Grid -> Catalogs -> Genres
-    BackHandler(enabled = isCollapsed || focusedSection == FocusedSection.GRID) {
-        if (focusedSection == FocusedSection.GRID) {
+    // Back handling on TV remote: Filters/Grid -> Catalogs -> Genres -> Home
+    BackHandler(enabled = isCollapsed || focusedSection == FocusedSection.GRID || focusedSection == FocusedSection.FILTERS) {
+        if (focusedSection == FocusedSection.FILTERS) {
+            focusedSection = FocusedSection.CATALOGS
+            val target = lastFocusedCatalogIndex.coerceIn(
+                0,
+                (displayCatalogs.size - 1).coerceAtLeast(0)
+            )
+            requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
+        } else if (focusedSection == FocusedSection.GRID) {
             focusedSection = FocusedSection.CATALOGS
             val target = lastFocusedCatalogIndex.coerceIn(
                 0,
@@ -672,7 +679,7 @@ fun WuHubScreenContent(
                         canFocus = (!isCollapsed && focusedSection == FocusedSection.GENRES),
                         onFocusChanged = { focused ->
                             isItemFocused = focused
-                            if (focused) {
+                            if (focused && focusedSection != FocusedSection.CATALOGS) {
                                 focusedSection = FocusedSection.GENRES
                                 lastFocusedGenreIndex = index
                                 initialFocusDone = true
@@ -753,7 +760,7 @@ fun WuHubScreenContent(
                         canFocus = !pendingDetailRestore && (focusedSection != FocusedSection.FILTERS),
                         onFocusChanged = { focused ->
                             isItemFocused = focused
-                            if (focused && !pendingDetailRestore) {
+                            if (focused && !pendingDetailRestore && focusedSection != FocusedSection.GENRES && focusedSection != FocusedSection.GRID) {
                                 focusedSection = FocusedSection.CATALOGS
                                 lastFocusedCatalogIndex = index
                                 initialFocusDone = true
