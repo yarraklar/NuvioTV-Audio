@@ -44,14 +44,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +109,11 @@ private enum class FocusedSection {
     GENRES, CATALOGS, GRID, FILTERS
 }
 
+private val FocusedSectionSaver = Saver<FocusedSection, String>(
+    save = { it.name },
+    restore = { runCatching { FocusedSection.valueOf(it) }.getOrDefault(FocusedSection.GENRES) }
+)
+
 @OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun WuHubScreenContent(
@@ -119,11 +130,15 @@ fun WuHubScreenContent(
     val coroutineScope = rememberCoroutineScope()
 
     var isCollapsed by rememberSaveable { mutableStateOf(false) }
-    var focusedSection by remember { mutableStateOf(FocusedSection.GENRES) }
+    var focusedSection by rememberSaveable(stateSaver = FocusedSectionSaver) { mutableStateOf(FocusedSection.GENRES) }
 
     var lastFocusedGenreIndex by rememberSaveable { mutableIntStateOf(0) }
     var lastFocusedCatalogIndex by rememberSaveable { mutableIntStateOf(0) }
     var lastFocusedGridIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    var lastSelectedCategoryIndex by rememberSaveable { mutableIntStateOf(uiState.selectedCategoryIndex) }
+    var lastSelectedCatalogIndex by rememberSaveable { mutableIntStateOf(uiState.selectedCatalogIndex) }
+    var pendingDetailRestore by rememberSaveable { mutableStateOf(false) }
 
     val genreListState = rememberLazyListState()
     val catalogListState = rememberLazyListState()
@@ -294,7 +309,7 @@ fun WuHubScreenContent(
     }
 
     // Initial focus request on first genre pill (runs on mount using displayGenres)
-    var initialFocusDone by remember { mutableStateOf(false) }
+    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!initialFocusDone) {
             for (attempt in 0..8) {
@@ -329,14 +344,19 @@ fun WuHubScreenContent(
         }
     }
 
-    // Reset grid scroll & focused index whenever category or catalog changes
+    // Reset grid scroll & focused index ONLY when category or catalog actually changes!
     LaunchedEffect(uiState.selectedCategoryIndex, uiState.selectedCatalogIndex) {
-        lastFocusedGridIndex = 0
-        try { gridState.scrollToItem(0) } catch (_: Exception) {}
+        if (lastSelectedCategoryIndex != uiState.selectedCategoryIndex || lastSelectedCatalogIndex != uiState.selectedCatalogIndex) {
+            lastSelectedCategoryIndex = uiState.selectedCategoryIndex
+            lastSelectedCatalogIndex = uiState.selectedCatalogIndex
+            lastFocusedGridIndex = 0
+            try { gridState.scrollToItem(0) } catch (_: Exception) {}
+        }
     }
 
     // When items update, ensure grid is at top if not currently browsing grid
     LaunchedEffect(uiState.items) {
+        if (pendingDetailRestore) return@LaunchedEffect
         if (focusedSection != FocusedSection.GRID) {
             lastFocusedGridIndex = 0
             try { gridState.scrollToItem(0) } catch (_: Exception) {}
@@ -347,6 +367,42 @@ fun WuHubScreenContent(
                     getGridRequester(lastFocusedGridIndex).requestFocus()
                 } catch (_: Exception) {}
             }
+        }
+    }
+
+    // Restore focus to exact card when returning from detail page
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (pendingDetailRestore) {
+                    coroutineScope.launch {
+                        repeat(2) { withFrameNanos { } }
+                        when (focusedSection) {
+                            FocusedSection.GRID -> {
+                                if (displayItems.isNotEmpty()) {
+                                    val target = lastFocusedGridIndex.coerceIn(0, displayItems.lastIndex)
+                                    requestGridFocusSmart(gridState, getGridRequester(target), target)
+                                }
+                            }
+                            FocusedSection.CATALOGS -> {
+                                val target = lastFocusedCatalogIndex.coerceIn(0, (displayCatalogs.size - 1).coerceAtLeast(0))
+                                requestListFocusSmart(catalogListState, getCatalogRequester(target), target)
+                            }
+                            FocusedSection.GENRES -> {
+                                val target = lastFocusedGenreIndex.coerceIn(0, (displayGenres.size - 1).coerceAtLeast(0))
+                                requestListFocusSmart(genreListState, getGenreRequester(target), target)
+                            }
+                            else -> {}
+                        }
+                        pendingDetailRestore = false
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -394,6 +450,7 @@ fun WuHubScreenContent(
     // Restore focus to Genre (or active section) when returning from the left navigation drawer
     LaunchedEffect(isSidebarExpanded) {
         if (!isSidebarExpanded) {
+            if (pendingDetailRestore) return@LaunchedEffect
             delay(40)
             if (!isCollapsed) {
                 val target = lastFocusedGenreIndex.coerceIn(
@@ -806,6 +863,8 @@ fun WuHubScreenContent(
                                     },
                                     onClick = {
                                         if (!item.id.startsWith("placeholder_")) {
+                                            pendingDetailRestore = true
+                                            lastFocusedGridIndex = index
                                             onNavigateToDetail(item.id, item.apiType, "")
                                         }
                                     },
