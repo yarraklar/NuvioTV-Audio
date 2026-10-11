@@ -12,16 +12,20 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -153,41 +158,17 @@ fun WuHubScreenContent(
     }
     var showSettingsDialog by remember { mutableStateOf(false) }
 
-    // Delayed column switch for classic mode
-    var delayedClassicColumns by remember { mutableIntStateOf(4) }
-    LaunchedEffect(isCollapsed) {
-        if (isCollapsed) {
-            delay(270)
-            delayedClassicColumns = 5
-        } else {
-            delayedClassicColumns = 4
-        }
-    }
+    val slideOffset by animateDpAsState(
+        targetValue = if (isCollapsed) (-162).dp else 0.dp,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "slideOffset"
+    )
 
     val gridColumns = when (transitionMode) {
-        WuGridTransitionMode.OVERLAY -> 5
+        WuGridTransitionMode.OVERLAY,
         WuGridTransitionMode.FIXED_5_COLUMNS -> 5
-        WuGridTransitionMode.FADE_THROUGH,
         WuGridTransitionMode.SNAP_TO_TOP -> if (isCollapsed) 5 else 4
-        WuGridTransitionMode.CLASSIC -> delayedClassicColumns
     }
-
-    // Hile 3 (Dissolve/Fade): animates grid alpha when collapsing/expanding
-    var gridFadeAlpha by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(isCollapsed, transitionMode) {
-        if (transitionMode == WuGridTransitionMode.FADE_THROUGH) {
-            gridFadeAlpha = 0.15f
-            delay(130)
-            gridFadeAlpha = 1f
-        } else {
-            gridFadeAlpha = 1f
-        }
-    }
-    val animatedGridAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = gridFadeAlpha,
-        animationSpec = tween(durationMillis = 140),
-        label = "gridFadeAlpha"
-    )
 
     // Hile 4 (Snap to Top): gently resets grid scroll to 0 when returning to Genres
     LaunchedEffect(focusedSection, transitionMode) {
@@ -368,7 +349,7 @@ fun WuHubScreenContent(
                 ) + fadeOut(animationSpec = tween(140))
             ) {
                 Box(
-                    modifier = Modifier.width(150.dp),
+                    modifier = Modifier.width(162.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
@@ -780,66 +761,55 @@ fun WuHubScreenContent(
             }
         }
 
-        // Main Horizontal Area
         if (transitionMode == WuGridTransitionMode.OVERLAY) {
-            // HILE 2 (DEFAULT): OVERLAY PANEL
-            // The 5-column Grid stays rock solid in the background at full remaining width.
-            // Column 1 (Genres) slides in from the left over the cards as a floating panel!
-            Box(
+            // HILE 2 (DEFAULT): KAYAN 5 SÜTUN (5. SÜTUN SAĞDA DIŞARIDA GİZLENİYOR)
+            // Grid 5 sütun olarak sabit kalır. Sol menü açıldığında tüm sahne sağa kayar (5. sütun sağda gizlenir).
+            // Sol menü kapandığında tüm sahne 162dp sola kayar ve 5. sütun pürüzsüzce ekrana girer.
+            // Kartlar asla yeniden hesaplanmaz, satır/sütun koordinatları milim oynamaz!
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .clipToBounds()
             ) {
-                // Layer 0: The Grid (always 5 columns, width is constant next to collapsed Column 2)
-                Row(modifier = Modifier.fillMaxSize()) {
-                    Spacer(modifier = Modifier.width(166.dp))
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    ) {
-                        RenderGridContent(numCols = 5)
-                    }
-                }
+                // In collapsed mode, available width for grid: totalWidth - Column 2 (150dp) - gap (16dp)
+                val gridWidth = (maxWidth - 166.dp).coerceAtLeast(300.dp)
 
-                // Layer 1: Left Navigation Panels (floating on top with background)
                 Row(
-                    modifier = Modifier.fillMaxHeight()
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .offset { IntOffset(x = slideOffset.roundToPx(), y = 0) }
                 ) {
-                    // Column 1: Genres
-                    AnimatedVisibility(
-                        visible = !isCollapsed,
-                        enter = slideInHorizontally(
-                            initialOffsetX = { -it },
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                        ) + expandHorizontally(
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                        ) + fadeIn(animationSpec = tween(140)),
-                        exit = slideOutHorizontally(
-                            targetOffsetX = { -it },
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                        ) + shrinkHorizontally(
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                        ) + fadeOut(animationSpec = tween(140))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(150.dp)
-                                .fillMaxHeight()
-                                .background(BgColor)
-                        ) {
-                            RenderGenresColumn()
-                        }
-                    }
-
-                    // Column 2: Catalogs
+                    // Column 1: Genres (150dp)
                     Box(
                         modifier = Modifier
                             .width(150.dp)
                             .fillMaxHeight()
-                            .background(BgColor)
+                            .focusProperties { canFocus = !isCollapsed }
+                    ) {
+                        RenderGenresColumn()
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    // Column 2: Catalogs (150dp)
+                    Box(
+                        modifier = Modifier
+                            .width(150.dp)
+                            .fillMaxHeight()
                     ) {
                         RenderCatalogsColumn()
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    // Column 3: Grid (fixed width = gridWidth, always 5 columns)
+                    Box(
+                        modifier = Modifier
+                            .width(gridWidth)
+                            .fillMaxHeight()
+                    ) {
+                        RenderGridContent(numCols = 5)
                     }
                 }
             }
@@ -889,7 +859,6 @@ fun WuHubScreenContent(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .graphicsLayer { alpha = animatedGridAlpha }
                 ) {
                     RenderGridContent(numCols = gridColumns)
                 }

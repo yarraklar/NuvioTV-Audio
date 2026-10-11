@@ -7,24 +7,16 @@ enum class WuGridTransitionMode(
     val subtitle: String
 ) {
     OVERLAY(
-        title = "Hile 2: Overlay Panel (Varsayılan)",
-        subtitle = "Türler menüsü kartların üzerine kayar. Grid 5 sütun sabit kalır, kartlar milim oynamaz."
+        title = "Hile 2: Kayan 5 Sütun (Varsayılan)",
+        subtitle = "Grid 5 sütun sabit kalır. Sol menü açılınca tüm ekran sağa kayar (5. sütun sağda gizlenir), kapanırken geri kayar. Sıfır sıçrama!"
     ),
     FIXED_5_COLUMNS(
-        title = "Hile 1: Sabit 5 Sütun",
-        subtitle = "Grid her zaman 5 sütundur. Menü açılınca kartlar hafif daralır, kapanınca genişler. Satır sıçraması olmaz."
-    ),
-    FADE_THROUGH(
-        title = "Hile 3: Çapraz Karartma (Dissolve)",
-        subtitle = "4 ve 5 sütun geçişinde kartlar kısa bir dissolve efekti ile eriyip yeni dizilimde belirir."
+        title = "Hile 1: Sabit 5 Sütun (Esnek Genişlik)",
+        subtitle = "Grid her zaman 5 sütundur. Menü açılınca kartlar hafif daralır, kapanınca genişler. Satır atlama olmaz."
     ),
     SNAP_TO_TOP(
         title = "Hile 4: Başa Alma (Snap to Top)",
-        subtitle = "Türler menüsüne dönüldüğünde kartlar en başa döner, alttaki satır kaymaları hissedilmez."
-    ),
-    CLASSIC(
-        title = "Klasik: 4-5 Sütun Geçişi",
-        subtitle = "Orijinal 4'ten 5'e yeniden dizilme modu (karşılaştırma için)."
+        subtitle = "4 ve 5 sütun geçişi kullanılır, ancak Türler menüsüne dönüldüğünde kartlar en başa döner."
     )
 }
 
