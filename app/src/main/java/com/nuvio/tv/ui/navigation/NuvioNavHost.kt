@@ -85,6 +85,18 @@ private fun PlaybackNavHost(
         return from.startsWith("player/") && to.startsWith("stream/")
     }
 
+    fun isWuHubToDetail(from: String, to: String): Boolean {
+        val isWu = from == Screen.Genres.route || from == Screen.Decades.route
+        val isDetail = to.startsWith("detail/") || to == Screen.Detail.route
+        return isWu && isDetail
+    }
+
+    fun isDetailToWuHub(from: String, to: String): Boolean {
+        val isDetail = from.startsWith("detail/") || from == Screen.Detail.route
+        val isWu = to == Screen.Genres.route || to == Screen.Decades.route
+        return isDetail && isWu
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -94,7 +106,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = targetState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isStreamToPlayer(from, to) && isAutoPlayNav) {
+            if ((isStreamToPlayer(from, to) && isAutoPlayNav) || isWuHubToDetail(from, to)) {
                 EnterTransition.None
             } else {
                 fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
@@ -106,7 +118,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = targetState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isStreamToPlayer(from, to) && isAutoPlayNav) {
+            if ((isStreamToPlayer(from, to) && isAutoPlayNav) || isWuHubToDetail(from, to)) {
                 ExitTransition.None
             } else {
                 fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
@@ -118,7 +130,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = initialState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isPlayerToStream(from, to) && isAutoPlayNav) {
+            if ((isPlayerToStream(from, to) && isAutoPlayNav) || isDetailToWuHub(from, to)) {
                 EnterTransition.None
             } else {
                 fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
@@ -130,7 +142,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = initialState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isPlayerToStream(from, to) && isAutoPlayNav) {
+            if ((isPlayerToStream(from, to) && isAutoPlayNav) || isDetailToWuHub(from, to)) {
                 ExitTransition.None
             } else {
                 fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
