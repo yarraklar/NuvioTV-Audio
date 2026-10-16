@@ -188,6 +188,7 @@ fun WuHubScreenContent(
 
     var focusedItemKey by rememberSaveable { mutableStateOf<String?>(null) }
     var shouldRestoreFocus by rememberSaveable { mutableStateOf(false) }
+    var restoreFocusToken by remember { mutableIntStateOf(0) }
     var initialFocusDone by rememberSaveable { mutableStateOf(false) }
 
     var genreSelectionJob by remember { mutableStateOf<Job?>(null) }
@@ -446,6 +447,7 @@ fun WuHubScreenContent(
                 if (focusedItemKey != null && focusedSection == FocusedSection.GRID) {
                     shouldRestoreFocus = true
                     isCollapsed = true
+                    restoreFocusToken += 1
                 }
             }
         }
@@ -455,8 +457,8 @@ fun WuHubScreenContent(
         }
     }
 
-    LaunchedEffect(shouldRestoreFocus, displayItems.size, focusedItemKey) {
-        if (!shouldRestoreFocus) return@LaunchedEffect
+    LaunchedEffect(shouldRestoreFocus, restoreFocusToken, displayItems.size, focusedItemKey) {
+        if (!shouldRestoreFocus || restoreFocusToken <= 0) return@LaunchedEffect
         if (displayItems.isEmpty()) return@LaunchedEffect
 
         val key = focusedItemKey
@@ -467,10 +469,32 @@ fun WuHubScreenContent(
             lastFocusedGridIndex.coerceIn(0, displayItems.lastIndex)
         }
         lastFocusedGridIndex = targetIndex
+
+        // Wait one frame first so LazyVerticalGrid completes its initial layout pass
+        // with its restored rememberSaveable scroll state.
+        withFrameNanos { }
+
         if (!gridState.isItemFullyVisible(targetIndex)) {
             runCatching { gridState.scrollToItem(targetIndex) }
+            withFrameNanos { }
         }
-        getGridRequester(targetIndex).requestFocusAfterFrames(frames = 1)
+
+        // Retry across frames until the target card actually acquires and holds focus
+        // after NavHost finishes popping the Detail screen.
+        repeat(20) {
+            if (focusedSection != FocusedSection.GRID) return@LaunchedEffect
+            if (activeFocusedGridIndex != targetIndex) {
+                runCatching { getGridRequester(targetIndex).requestFocus() }
+            }
+            withFrameNanos { }
+            if (activeFocusedGridIndex == targetIndex) {
+                withFrameNanos { }
+                if (activeFocusedGridIndex == targetIndex) {
+                    shouldRestoreFocus = false
+                    return@LaunchedEffect
+                }
+            }
+        }
         shouldRestoreFocus = false
     }
 
@@ -927,6 +951,9 @@ fun WuHubScreenContent(
                                         if (!item.id.startsWith("placeholder_")) {
                                             focusedItemKey = item.id
                                             lastFocusedGridIndex = index
+                                            focusedSection = FocusedSection.GRID
+                                            isCollapsed = true
+                                            shouldRestoreFocus = true
                                             onNavigateToDetail(item.id, item.apiType, "")
                                         }
                                     },
