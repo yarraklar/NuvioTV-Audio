@@ -190,6 +190,7 @@ fun WuHubScreenContent(
     var shouldRestoreFocus by rememberSaveable { mutableStateOf(false) }
     var restoreFocusToken by remember { mutableIntStateOf(0) }
     var initialFocusDone by rememberSaveable { mutableStateOf(false) }
+    var steadyContentWidthPx by rememberSaveable { mutableIntStateOf(0) }
 
     var genreSelectionJob by remember { mutableStateOf<Job?>(null) }
     var catalogSelectionJob by remember { mutableStateOf<Job?>(null) }
@@ -345,7 +346,6 @@ fun WuHubScreenContent(
         navigationFocusJob = coroutineScope.launch {
             if (resetToZero) {
                 runCatching { catalogListState.scrollToItem(0) }
-                runCatching { gridState.scrollToItem(0) }
             } else if (!catalogListState.isItemFullyVisible(target)) {
                 runCatching { catalogListState.scrollToItem(target) }
             }
@@ -422,11 +422,24 @@ fun WuHubScreenContent(
         }
     }
 
+    // Reset catalog list scroll when visibleCatalogs updates while not focused in Catalogs
+    LaunchedEffect(uiState.visibleCatalogs) {
+        if (!shouldRestoreFocus && focusedSection != FocusedSection.CATALOGS) {
+            if (catalogListState.firstVisibleItemIndex != 0 || catalogListState.firstVisibleItemScrollOffset != 0) {
+                runCatching { catalogListState.scrollToItem(0) }
+            }
+        }
+    }
+
     // Keep focusedItemKey in sync when real items replace placeholders while user is in GRID,
-    // and clamp only if the newly loaded catalog has fewer items than lastFocusedGridIndex.
+    // and reset grid scroll to top only when new items arrive while user is in another column.
     LaunchedEffect(focusedSection, lastFocusedGridIndex, uiState.items) {
         if (shouldRestoreFocus) return@LaunchedEffect
-        if (focusedSection == FocusedSection.GRID && uiState.items.isNotEmpty()) {
+        if (focusedSection != FocusedSection.GRID) {
+            if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
+                runCatching { gridState.scrollToItem(0) }
+            }
+        } else if (uiState.items.isNotEmpty()) {
             if (lastFocusedGridIndex > uiState.items.lastIndex) {
                 val clamped = uiState.items.lastIndex
                 lastFocusedGridIndex = clamped
@@ -445,9 +458,11 @@ fun WuHubScreenContent(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (focusedItemKey != null && focusedSection == FocusedSection.GRID) {
-                    shouldRestoreFocus = true
                     isCollapsed = true
-                    restoreFocusToken += 1
+                    if (activeFocusedGridIndex != lastFocusedGridIndex) {
+                        shouldRestoreFocus = true
+                        restoreFocusToken += 1
+                    }
                 }
             }
         }
@@ -458,7 +473,7 @@ fun WuHubScreenContent(
     }
 
     LaunchedEffect(shouldRestoreFocus, restoreFocusToken, displayItems.size, focusedItemKey) {
-        if (!shouldRestoreFocus || restoreFocusToken <= 0) return@LaunchedEffect
+        if (!shouldRestoreFocus) return@LaunchedEffect
         if (displayItems.isEmpty()) return@LaunchedEffect
 
         val key = focusedItemKey
@@ -474,7 +489,8 @@ fun WuHubScreenContent(
         // with its restored rememberSaveable scroll state.
         withFrameNanos { }
 
-        if (!gridState.isItemFullyVisible(targetIndex)) {
+        val isTargetVisible = gridState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+        if (!isTargetVisible) {
             runCatching { gridState.scrollToItem(targetIndex) }
             withFrameNanos { }
         }
@@ -541,6 +557,22 @@ fun WuHubScreenContent(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .layout { measurable, constraints ->
+                if (constraints.maxWidth > 0 && (steadyContentWidthPx == 0 || constraints.maxWidth < steadyContentWidthPx)) {
+                    steadyContentWidthPx = constraints.maxWidth
+                }
+                val targetWidth = if (steadyContentWidthPx in 1 until constraints.maxWidth) {
+                    steadyContentWidthPx
+                } else {
+                    constraints.maxWidth
+                }
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = targetWidth, maxWidth = targetWidth)
+                )
+                layout(constraints.maxWidth, placeable.height) {
+                    placeable.placeRelative(constraints.maxWidth - placeable.width, 0)
+                }
+            }
             .focusRequester(contentFocusRequester)
             .focusRestorer {
                 if (isCollapsed && focusedSection == FocusedSection.GRID) {
@@ -592,10 +624,6 @@ fun WuHubScreenContent(
                     lastFocusedGridIndex = 0
                     focusedItemKey = null
                     onSelectFilter(filter)
-                    coroutineScope.launch {
-                        runCatching { catalogListState.scrollToItem(0) }
-                        runCatching { gridState.scrollToItem(0) }
-                    }
                 }
             }
             val onExitFiltersDown: () -> Unit = {
@@ -732,8 +760,6 @@ fun WuHubScreenContent(
                                         lastFocusedGridIndex = 0
                                         focusedItemKey = null
                                         onSelectCategory(index)
-                                        runCatching { catalogListState.scrollToItem(0) }
-                                        runCatching { gridState.scrollToItem(0) }
                                     }
                                 }
                             } else if (activeFocusedGenreIndex == index) {
@@ -755,25 +781,13 @@ fun WuHubScreenContent(
                                     }
                                     AndroidKeyEvent.KEYCODE_DPAD_UP -> {
                                         if (index == 0) {
-                                            val categoryChanged = flushGenreSelection(genre, index)
-                                            if (categoryChanged) {
-                                                coroutineScope.launch {
-                                                    runCatching { catalogListState.scrollToItem(0) }
-                                                    runCatching { gridState.scrollToItem(0) }
-                                                }
-                                            }
+                                            flushGenreSelection(genre, index)
                                             requestFiltersFocus()
                                             true
                                         } else false
                                     }
                                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
-                                        val categoryChanged = flushGenreSelection(genre, index)
-                                        if (categoryChanged) {
-                                            coroutineScope.launch {
-                                                runCatching { catalogListState.scrollToItem(0) }
-                                                runCatching { gridState.scrollToItem(0) }
-                                            }
-                                        }
+                                        flushGenreSelection(genre, index)
                                         false
                                     }
                                     else -> false
@@ -835,7 +849,6 @@ fun WuHubScreenContent(
                                         lastFocusedGridIndex = 0
                                         focusedItemKey = null
                                         onSelectCatalog(index)
-                                        runCatching { gridState.scrollToItem(0) }
                                     }
                                 }
                             } else if (activeFocusedCatalogIndex == index) {
@@ -849,12 +862,7 @@ fun WuHubScreenContent(
                                     AndroidKeyEvent.KEYCODE_BACK,
                                     AndroidKeyEvent.KEYCODE_ESCAPE,
                                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
-                                        val catalogChanged = flushCatalogSelection(catalog, index)
-                                        if (catalogChanged) {
-                                            coroutineScope.launch {
-                                                runCatching { gridState.scrollToItem(0) }
-                                            }
-                                        }
+                                        flushCatalogSelection(catalog, index)
                                         initialFocusDone = true
                                         requestGenresFocus()
                                         true
@@ -874,12 +882,7 @@ fun WuHubScreenContent(
                                         if (index > 0) {
                                             false
                                         } else {
-                                            val catalogChanged = flushCatalogSelection(catalog, index)
-                                            if (catalogChanged) {
-                                                coroutineScope.launch {
-                                                    runCatching { gridState.scrollToItem(0) }
-                                                }
-                                            }
+                                            flushCatalogSelection(catalog, index)
                                             requestFiltersFocus()
                                             true
                                         }

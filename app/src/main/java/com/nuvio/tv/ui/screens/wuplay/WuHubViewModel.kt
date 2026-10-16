@@ -115,10 +115,6 @@ abstract class WuHubViewModel(
         _uiState.update {
             it.copy(
                 selectedCategoryIndex = index,
-                selectedCatalogIndex = 0,
-                allCatalogs = emptyList(),
-                visibleCatalogs = emptyList(),
-                items = emptyList(),
                 isLoadingScreen = true,
                 isLoadingItems = false,
                 error = null
@@ -268,7 +264,6 @@ abstract class WuHubViewModel(
         _uiState.update {
             it.copy(
                 selectedCatalogIndex = index,
-                items = emptyList(),
                 isLoadingItems = true,
                 error = null
             )
