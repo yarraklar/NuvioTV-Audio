@@ -44,6 +44,7 @@ abstract class WuHubViewModel(
 
     private var screenGeneration = 0
     private var itemsGeneration = 0
+    private var loadedCatalogKey: String? = null
 
     init {
         loadCategories()
@@ -83,35 +84,48 @@ abstract class WuHubViewModel(
         if (index !in categories.indices) return
 
         // If the genre has not changed and catalogs are already populated, keep existing state
-        if (index == _uiState.value.selectedCategoryIndex && _uiState.value.visibleCatalogs.isNotEmpty()) {
+        if (index == _uiState.value.selectedCategoryIndex &&
+            _uiState.value.visibleCatalogs.isNotEmpty() &&
+            !_uiState.value.isLoadingScreen
+        ) {
             return
         }
 
         val gen = ++screenGeneration
+        ++itemsGeneration
         val slug = categories[index].slug
 
-        _uiState.update {
-            it.copy(
-                selectedCategoryIndex = index,
-                selectedCatalogIndex = 0
-            )
-        }
-
         loadScreenJob?.cancel()
+        loadItemsJob?.cancel()
 
         val cachedScreen = screensCache[slug]
         if (cachedScreen != null) {
+            _uiState.update {
+                it.copy(
+                    selectedCategoryIndex = index,
+                    selectedCatalogIndex = 0,
+                    error = null
+                )
+            }
             applyScreenData(cachedScreen, 0, gen)
             return
         }
 
-        loadScreenJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingScreen = true, error = null) }
-            if (_uiState.value.visibleCatalogs.isNotEmpty()) {
-                kotlinx.coroutines.delay(140)
-            }
-            if (gen != screenGeneration) return@launch
+        loadedCatalogKey = null
+        _uiState.update {
+            it.copy(
+                selectedCategoryIndex = index,
+                selectedCatalogIndex = 0,
+                allCatalogs = emptyList(),
+                visibleCatalogs = emptyList(),
+                items = emptyList(),
+                isLoadingScreen = true,
+                isLoadingItems = false,
+                error = null
+            )
+        }
 
+        loadScreenJob = viewModelScope.launch {
             val result = repository.getHubScreen(hubRef, slug)
             if (gen != screenGeneration) return@launch
 
@@ -151,6 +165,21 @@ abstract class WuHubViewModel(
 
         val safeCatalogIndex = targetCatalogIndex.coerceIn(0, (visible.size - 1).coerceAtLeast(0))
 
+        if (visible.isEmpty()) {
+            loadedCatalogKey = null
+            _uiState.update {
+                it.copy(
+                    allCatalogs = sortedCatalogs,
+                    visibleCatalogs = emptyList(),
+                    selectedCatalogIndex = 0,
+                    items = emptyList(),
+                    isLoadingScreen = false,
+                    isLoadingItems = false
+                )
+            }
+            return
+        }
+
         _uiState.update {
             it.copy(
                 allCatalogs = sortedCatalogs,
@@ -160,17 +189,33 @@ abstract class WuHubViewModel(
             )
         }
 
-        if (visible.isNotEmpty()) {
-            selectCatalog(safeCatalogIndex)
-        }
+        selectCatalog(safeCatalogIndex)
     }
 
     fun setMediaFilter(filter: String) {
         if (_uiState.value.mediaFilter == filter) return
+        ++itemsGeneration
+        loadItemsJob?.cancel()
+
         val currentAll = _uiState.value.allCatalogs
         val visible = currentAll.filter {
             repository.mediaMatches(it.mediaType, filter)
         }
+
+        if (visible.isEmpty()) {
+            loadedCatalogKey = null
+            _uiState.update {
+                it.copy(
+                    mediaFilter = filter,
+                    visibleCatalogs = emptyList(),
+                    selectedCatalogIndex = 0,
+                    items = emptyList(),
+                    isLoadingItems = false
+                )
+            }
+            return
+        }
+
         _uiState.update {
             it.copy(
                 mediaFilter = filter,
@@ -178,46 +223,58 @@ abstract class WuHubViewModel(
                 selectedCatalogIndex = 0
             )
         }
-        if (visible.isNotEmpty()) {
-            selectCatalog(0)
-        }
+        selectCatalog(0)
     }
 
     fun selectCatalog(index: Int) {
         val visible = _uiState.value.visibleCatalogs
         if (index !in visible.indices) return
 
-        val gen = ++itemsGeneration
         val catalog = visible[index]
         val currentFilter = _uiState.value.mediaFilter
         val cacheKey = "${catalog.id}_${catalog.sourceId}_$currentFilter"
 
-        _uiState.update {
-            it.copy(
-                selectedCatalogIndex = index,
-                isLoadingItems = true,
-                error = null
-            )
-        }
-
-        val cachedItems = itemsCache[cacheKey]
-        if (cachedItems != null) {
+        if (cacheKey == loadedCatalogKey &&
+            _uiState.value.items.isNotEmpty() &&
+            !_uiState.value.isLoadingItems
+        ) {
             _uiState.update {
                 it.copy(
-                    items = cachedItems,
-                    isLoadingItems = false
+                    selectedCatalogIndex = index,
+                    error = null
                 )
             }
             return
         }
 
+        val gen = ++itemsGeneration
         loadItemsJob?.cancel()
-        loadItemsJob = viewModelScope.launch {
-            if (_uiState.value.items.isNotEmpty()) {
-                kotlinx.coroutines.delay(140)
-            }
-            if (gen != itemsGeneration) return@launch
 
+        val cachedItems = itemsCache[cacheKey]
+        if (cachedItems != null) {
+            loadedCatalogKey = cacheKey
+            _uiState.update {
+                it.copy(
+                    selectedCatalogIndex = index,
+                    items = cachedItems,
+                    isLoadingItems = false,
+                    error = null
+                )
+            }
+            return
+        }
+
+        loadedCatalogKey = null
+        _uiState.update {
+            it.copy(
+                selectedCatalogIndex = index,
+                items = emptyList(),
+                isLoadingItems = true,
+                error = null
+            )
+        }
+
+        loadItemsJob = viewModelScope.launch {
             val result = repository.getCatalogItems(catalog, currentFilter)
             if (gen != itemsGeneration) return@launch
 
@@ -225,6 +282,7 @@ abstract class WuHubViewModel(
                 onSuccess = { items ->
                     itemsCache[cacheKey] = items
                     if (gen == itemsGeneration) {
+                        loadedCatalogKey = cacheKey
                         _uiState.update {
                             it.copy(
                                 items = items,
