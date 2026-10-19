@@ -6,7 +6,7 @@ import sys
 import zipfile
 
 
-EXPECTED_ARM64_LIBS = {
+EXPECTED_NATIVE_LIBS = {
     "libandroidx.graphics.path.so",
     "libass.so",
     "libasskt.so",
@@ -41,32 +41,42 @@ EXPECTED_ARM64_LIBS = {
 def main() -> None:
     apk = Path(sys.argv[1])
     with zipfile.ZipFile(apk) as archive:
-        prefix = "lib/arm64-v8a/"
-        actual = {
-            Path(name).name
-            for name in archive.namelist()
-            if name.startswith(prefix) and name.endswith(".so")
-        }
-        missing = EXPECTED_ARM64_LIBS - actual
-        unexpected = actual - EXPECTED_ARM64_LIBS
-        if missing or unexpected:
-            raise SystemExit(
-                f"ARM64 native parity failed; missing={sorted(missing)}, "
-                f"unexpected={sorted(unexpected)}"
+        abis_found = set()
+        for name in archive.namelist():
+            if name.startswith("lib/") and "/" in name[4:]:
+                abis_found.add(name[4:].split("/")[0])
+
+        if not abis_found:
+            raise SystemExit(f"No native libraries found in {apk.name}")
+
+        for abi in sorted(abis_found):
+            prefix = f"lib/{abi}/"
+            actual = {
+                Path(name).name
+                for name in archive.namelist()
+                if name.startswith(prefix) and name.endswith(".so")
+            }
+            missing = EXPECTED_NATIVE_LIBS - actual
+            unexpected = actual - EXPECTED_NATIVE_LIBS
+            if missing or unexpected:
+                raise SystemExit(
+                    f"{abi} native parity failed; missing={sorted(missing)}, "
+                    f"unexpected={sorted(unexpected)}"
+                )
+
+            dovi = archive.read(prefix + "libdovi_bridge.so")
+            markers = (
+                b"dovi-bridge-libdovi-capi-0.2",
+                b"native conversion path: libdovi linked",
             )
+            if not all(marker in dovi for marker in markers):
+                raise SystemExit(f"libdovi_bridge.so ({abi}) is present but real libdovi is not linked")
 
-        dovi = archive.read(prefix + "libdovi_bridge.so")
-        markers = (
-            b"dovi-bridge-libdovi-capi-0.2",
-            b"native conversion path: libdovi linked",
-        )
-        if not all(marker in dovi for marker in markers):
-            raise SystemExit("libdovi_bridge.so is present but real libdovi is not linked")
-
-    print(f"Native parity OK: {apk.name} ({len(actual)} ARM64 libraries)")
+    print(f"Native parity OK: {apk.name} (ABIs: {', '.join(sorted(abis_found))})")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("usage: verify-custom-apk.py path/to/arm64.apk")
+        raise SystemExit("usage: verify-custom-apk.py path/to/apk")
     main()
+

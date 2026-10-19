@@ -121,18 +121,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          official_apk="${RUNNER_TEMP}/nuvio-1.0.0-arm64.apk"
+          official_apk="${RUNNER_TEMP}/nuvio-1.0.0-universal.apk"
           curl -fsSL --retry 3 --retry-delay 2 \
             -o "${official_apk}" \
-            https://github.com/NuvioMedia/NuvioTV/releases/download/1.0.0/app-full-arm64-v8a-release.apk
-          mkdir -p app/src/main/jniLibs/arm64-v8a
-          unzip -p "${official_apk}" lib/arm64-v8a/libdovi_bridge.so > app/src/main/jniLibs/arm64-v8a/libdovi_bridge.so
-          test -s app/src/main/jniLibs/arm64-v8a/libdovi_bridge.so
+            https://github.com/NuvioMedia/NuvioTV/releases/download/1.0.0/app-full-universal-release.apk
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            mkdir -p "app/src/main/jniLibs/${abi}"
+            unzip -p "${official_apk}" "lib/${abi}/libdovi_bridge.so" > "app/src/main/jniLibs/${abi}/libdovi_bridge.so"
+            test -s "app/src/main/jniLibs/${abi}/libdovi_bridge.so"
+          done
 
       - name: Build fullRelease
         run: >-
           ./gradlew :app:assembleFullRelease
-          -PtargetAbi=arm64-v8a
           -PskipMinify=true
           -PusePrebuiltDoviBridge=true
           -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
@@ -142,15 +143,30 @@ jobs:
           -x lintVitalFullRelease
           --stacktrace
 
-      - name: Verify and stage ARM64 APK
+      - name: Verify and stage APKs
         shell: bash
         run: |
           set -euo pipefail
-          apk="$(find app/build/outputs/apk/full/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
-          [[ -n "${apk}" ]] || { echo "ARM64 APK was not produced." >&2; exit 1; }
-          python3 scripts/verify-custom-apk.py "${apk}"
           mkdir -p dist
-          cp "${apk}" dist/Nuvio-Audio-1.0.0-arm64-v8a.apk
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/full/release/*.apk)
+          if (( ${#apks[@]} == 0 )); then
+            echo "No release APK was produced." >&2
+            exit 1
+          fi
+
+          for apk in "${apks[@]}"; do
+            echo "Verifying ${apk}..."
+            python3 scripts/verify-custom-apk.py "${apk}"
+            filename="$(basename "${apk}")"
+            staged_name="$(echo "${filename}" | sed -E 's/^app-full-(.*)-release\.apk$/Nuvio-Audio-1.0.0-\1.apk/')"
+            if [[ "${staged_name}" == "${filename}" ]]; then
+              staged_name="Nuvio-Audio-1.0.0-${filename}"
+            fi
+            cp "${apk}" "dist/${staged_name}"
+            echo "Staged dist/${staged_name}"
+          done
+          ls -lh dist/
 
       - name: Publish GitHub release
         # Normal pushes only build and verify. Entering a tag in Run workflow
@@ -158,5 +174,16 @@ jobs:
         if: inputs.tag != ''
         shell: bash
         run: |
-          gh release create "${{ inputs.tag }}" dist/Nuvio-Audio-1.0.0-arm64-v8a.apk --target "${GITHUB_SHA}" --title "Nuvio Audio 1.0.0" --notes "Nuvio 1.0.0 base with late-arriving external-audio addon support."
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist/*.apk)
+          if gh release view "${{ inputs.tag }}" >/dev/null 2>&1; then
+            gh release upload "${{ inputs.tag }}" "${files[@]}" --clobber
+          else
+            gh release create "${{ inputs.tag }}" "${files[@]}" \
+              --target "${GITHUB_SHA}" \
+              --title "Nuvio Audio 1.0.0" \
+              --notes "Nuvio 1.0.0 base with late-arriving external-audio addon support (Universal and TV compatible)."
+          fi
+
 
