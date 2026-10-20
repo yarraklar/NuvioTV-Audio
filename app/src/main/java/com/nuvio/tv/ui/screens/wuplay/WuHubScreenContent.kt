@@ -536,6 +536,12 @@ fun WuHubScreenContent(
         shouldRestoreFocus = false
     }
 
+    // Back from grid: first press returns to the first card, next press leaves to Catalogs.
+    fun backFromGrid() {
+        if (lastFocusedGridIndex != 0) requestGridFocus(resetToZero = true)
+        else requestCatalogsFocus(resetToZero = false)
+    }
+
     // Back handling on TV remote: Filters -> active column, Grid -> Catalogs -> Genres -> Home
     BackHandler(
         enabled = isCollapsed ||
@@ -547,7 +553,7 @@ fun WuHubScreenContent(
             FocusedSection.FILTERS -> {
                 if (isCollapsed) requestCatalogsFocus(resetToZero = false) else requestGenresFocus()
             }
-            FocusedSection.GRID -> requestCatalogsFocus(resetToZero = false)
+            FocusedSection.GRID -> backFromGrid()
             else -> requestGenresFocus()
         }
     }
@@ -1001,7 +1007,7 @@ fun WuHubScreenContent(
                                                 }
                                                 AndroidKeyEvent.KEYCODE_BACK,
                                                 AndroidKeyEvent.KEYCODE_ESCAPE -> {
-                                                    requestCatalogsFocus(resetToZero = false)
+                                                    backFromGrid()
                                                     true
                                                 }
                                                 else -> false
