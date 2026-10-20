@@ -196,6 +196,18 @@ fun WuHubScreenContent(
     var catalogSelectionJob by remember { mutableStateOf<Job?>(null) }
     var navigationFocusJob by remember { mutableStateOf<Job?>(null) }
 
+    // Last grid position per genre slug + media filter, so returning to a genre restores where it was left.
+    val gridPositionByCategory = remember { mutableMapOf<String, Int>() }
+
+    fun gridPositionKey(categoryIndex: Int): String? =
+        uiState.categories.getOrNull(categoryIndex)
+            ?.slug
+            ?.takeUnless { it.startsWith("placeholder_") }
+            ?.let { "$it|${uiState.mediaFilter}" }
+
+    fun gridPositionFor(categoryIndex: Int): Int =
+        gridPositionKey(categoryIndex)?.let { gridPositionByCategory[it] } ?: 0
+
     val genreListState = rememberLazyListState()
     val catalogListState = rememberLazyListState()
     val gridState = rememberLazyGridState()
@@ -358,6 +370,7 @@ fun WuHubScreenContent(
         navigationFocusJob?.cancel()
         shouldRestoreFocus = false
         val target = if (resetToZero) {
+            lastFocusedGridIndex = 0
             0
         } else {
             lastFocusedGridIndex.coerceIn(0, displayItems.lastIndex)
@@ -379,12 +392,19 @@ fun WuHubScreenContent(
         }
     }
 
+    // Store the current grid position under the genre + filter that is about to be left.
+    fun rememberGridPosition() {
+        val key = gridPositionKey(uiState.selectedCategoryIndex) ?: return
+        gridPositionByCategory[key] = lastFocusedGridIndex
+    }
+
     fun flushGenreSelection(genre: WuHubItem, index: Int): Boolean {
         genreSelectionJob?.cancel()
         val changed = !genre.slug.startsWith("placeholder_") && index != uiState.selectedCategoryIndex
         if (changed) {
+            rememberGridPosition()
             lastFocusedCatalogIndex = 0
-            lastFocusedGridIndex = 0
+            lastFocusedGridIndex = gridPositionFor(index)
             focusedItemKey = null
             onSelectCategory(index)
         }
@@ -432,12 +452,14 @@ fun WuHubScreenContent(
     }
 
     // Keep focusedItemKey in sync when real items replace placeholders while user is in GRID,
-    // and reset grid scroll to top only when new items arrive while user is in another column.
+    // and keep the grid on lastFocusedGridIndex (never forced to 0) while user is in another column
+    // so leaving to a side column and coming back keeps the previous position.
     LaunchedEffect(focusedSection, lastFocusedGridIndex, uiState.items) {
-        if (shouldRestoreFocus) return@LaunchedEffect
+        if (shouldRestoreFocus || displayItems.isEmpty()) return@LaunchedEffect
         if (focusedSection != FocusedSection.GRID) {
-            if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
-                runCatching { gridState.scrollToItem(0) }
+            val target = lastFocusedGridIndex.coerceIn(0, displayItems.lastIndex)
+            if (gridState.layoutInfo.visibleItemsInfo.none { it.index == target }) {
+                runCatching { gridState.scrollToItem(target) }
             }
         } else if (uiState.items.isNotEmpty()) {
             if (lastFocusedGridIndex > uiState.items.lastIndex) {
@@ -620,6 +642,7 @@ fun WuHubScreenContent(
             // Media Filter Chips: Movies, Shows, All
             val onFilterChipSelected: (String) -> Unit = { filter ->
                 if (uiState.mediaFilter != filter) {
+                    rememberGridPosition()
                     lastFocusedCatalogIndex = 0
                     lastFocusedGridIndex = 0
                     focusedItemKey = null
@@ -756,8 +779,9 @@ fun WuHubScreenContent(
                                 genreSelectionJob = coroutineScope.launch {
                                     delay(150)
                                     if (!genre.slug.startsWith("placeholder_") && index != uiState.selectedCategoryIndex) {
+                                        rememberGridPosition()
                                         lastFocusedCatalogIndex = 0
-                                        lastFocusedGridIndex = 0
+                                        lastFocusedGridIndex = gridPositionFor(index)
                                         focusedItemKey = null
                                         onSelectCategory(index)
                                     }
