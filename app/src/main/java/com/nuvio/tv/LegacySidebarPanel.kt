@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,9 +17,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,18 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -58,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.components.AutoResizeText
 import com.nuvio.tv.ui.components.BrandWordmark
@@ -68,9 +61,6 @@ import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioStrokes
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.accentBrush
-import coil3.compose.rememberAsyncImagePainter
-import coil3.request.ImageRequest
-import androidx.compose.foundation.layout.padding
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -91,29 +81,36 @@ internal fun LegacySidebarPanel(
     onClose: () -> Unit,
     onDrawerItemClick: (String) -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxHeight()
             .width(drawerWidth)
             .clipToBounds()
             .background(NuvioTheme.colors.Background)
-            .padding(NuvioTheme.spacing.card.outer)
-            .selectableGroup()
-            .onPreviewKeyEvent { keyEvent ->
-                val closeKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
-                if (keyEvent.key == closeKey && keyEvent.type == KeyEventType.KeyDown) {
-                    onClose()
-                    true
-                } else {
-                    false
-                }
-            }
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                // unbounded: the open-width content must not be squeezed (and re-centred) by the
+                // narrower animated width, or the rows slide sideways while the rail opens.
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .padding(NuvioTheme.spacing.card.outer)
+                .selectableGroup()
+                .onPreviewKeyEvent { keyEvent ->
+                    val closeKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
+                    if (keyEvent.key == closeKey && keyEvent.type == KeyEventType.KeyDown) {
+                        onClose()
+                        true
+                    } else {
+                        false
+                    }
+                }
+        ) {
         // The drawer animates its own width, so the rows are measured once at the open width and
         // the clip above reveals them: open/close never re-wraps a label or reflows the list.
         BoxWithConstraints(
             modifier = Modifier
-                .requiredWidth(openDrawerWidth - NuvioTheme.spacing.card.outer * 2)
+                .width(openDrawerWidth - NuvioTheme.spacing.card.outer * 2)
                 .fillMaxHeight()
         ) {
             val hasProfileHeader = showProfileSelector && activeProfileName.isNotEmpty()
@@ -226,6 +223,7 @@ internal fun LegacySidebarPanel(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -329,54 +327,4 @@ internal fun LegacySidebarButton(
             }
         }
     }
-}
-
-@Composable
-internal fun DrawerItemIcon(
-    iconRes: Int?,
-    icon: ImageVector?,
-    modifier: Modifier = Modifier,
-    tint: Color = androidx.tv.material3.LocalContentColor.current,
-    brush: Brush? = null
-) {
-    val iconModifier = if (brush == null) {
-        modifier
-    } else {
-        modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithCache {
-                onDrawWithContent {
-                    drawContent()
-                    drawRect(brush = brush, blendMode = BlendMode.SrcIn)
-                }
-            }
-    }
-    val iconTint = if (brush == null) tint else Color.White
-    when {
-        icon != null -> Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = iconModifier
-        )
-
-        iconRes != null -> Icon(
-            painter = rememberRawSvgPainter(iconRes),
-            contentDescription = null,
-            tint = iconTint,
-            modifier = iconModifier
-        )
-    }
-}
-
-@Composable
-internal fun rememberRawSvgPainter(rawIconRes: Int): Painter {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val sizePx = with(density) { NuvioTheme.spacing.xl.roundToPx() }
-    return rememberAsyncImagePainter(
-        model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-            .data(rawIconRes)
-            .size(sizePx)
-            .build()
-    )
 }
