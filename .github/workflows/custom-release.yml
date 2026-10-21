@@ -132,6 +132,8 @@ jobs:
           done
 
       - name: Build fullRelease
+        env:
+          NUVIO_RELEASE_TAG: ${{ inputs.tag }}
         run: >-
           ./gradlew :app:assembleFullRelease
           -PskipMinify=true

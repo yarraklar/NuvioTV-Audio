@@ -86,6 +86,22 @@ val targetAbi = providers.gradleProperty("targetAbi").orNull
     ?.takeIf { it.isNotBlank() }
     ?.also { require(it in supportedAbis) { "targetAbi must be one of: ${supportedAbis.joinToString()}" } }
 val usePrebuiltDoviBridge = truthy(providers.gradleProperty("usePrebuiltDoviBridge").orNull)
+
+// Release builds get their real identity from the release tag (e.g. v1.0.0-audio.5 ->
+// versionCode 10000 + 5, versionName "1.0.0-audio.5"). Without it every APK shipped as the
+// same 1062/"1.0.0" and installing a new build over an old one could silently keep the old
+// app. Local/debug builds keep the base values.
+val baseVersionCode = 1062
+val baseVersionName = "1.0.0"
+val releaseTag = (env("NUVIO_RELEASE_TAG") ?: providers.gradleProperty("releaseTag").orNull)
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+val releaseTagVersionCode = releaseTag
+    ?.substringAfterLast("-audio.", "")
+    ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+    ?.toInt()
+val appVersionCode = if (releaseTagVersionCode != null) 10000 + releaseTagVersionCode else baseVersionCode
+val appVersionName = releaseTag?.removePrefix("v") ?: baseVersionName
 val skipReleaseMinify = truthy(providers.gradleProperty("skipMinify").orNull)
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
 val useLocalFfmpegDecoder = truthy(
@@ -116,8 +132,8 @@ android {
                 abiFilters.add(targetAbi)
             }
         }
-        versionCode = 1062
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")

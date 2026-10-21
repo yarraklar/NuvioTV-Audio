@@ -71,6 +71,11 @@ internal fun LegacySidebarPanel(
     drawerWidth: Dp,
     openDrawerWidth: Dp,
     openDrawerItemWidth: Dp,
+    // While the rail opens, only the selected row may take focus. The drawer sheet grabs focus
+    // on its first frame, and with every row focusable that grab lands on the topmost one (the
+    // profile), so the user saw focus hop from the profile down to the selected row two frames
+    // later. The row highlight still follows the request below.
+    focusSettled: Boolean,
     drawerItemFocusRequesters: Map<String, FocusRequester>,
     activeProfileName: String,
     activeProfileColorHex: String,
@@ -160,7 +165,8 @@ internal fun LegacySidebarPanel(
                                     .clickable {
                                         onSwitchProfile()
                                         onClose()
-                                    },
+                                    }
+                                    .focusProperties { canFocus = isExpanded && focusSettled },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Spacer(modifier = Modifier.width(profileLeadingInset))
@@ -208,6 +214,7 @@ internal fun LegacySidebarPanel(
                                 icon = item.icon,
                                 selected = selectedDrawerRoute == item.route,
                                 expanded = isExpanded,
+                                focusSettled = focusSettled,
                                 itemHeight = itemHeight,
                                 onClick = { onDrawerItemClick(item.route) },
                                 labelAlpha = labelAlpha,
@@ -234,6 +241,7 @@ internal fun LegacySidebarButton(
     icon: ImageVector?,
     selected: Boolean,
     expanded: Boolean,
+    focusSettled: Boolean = true,
     itemHeight: Dp = NuvioTheme.sizes.sidebar.railItemHeight,
     labelAlpha: Float = 1f,
     modifier: Modifier = Modifier,
@@ -287,7 +295,7 @@ internal fun LegacySidebarButton(
                 scaleY = itemScale
                 transformOrigin = TransformOrigin.Center
             }
-            .focusProperties { canFocus = expanded }
+            .focusProperties { canFocus = expanded && (focusSettled || selected) }
             .onFocusChanged { isFocused = it.hasFocus },
         colors = CardDefaults.colors(
             containerColor = backgroundColor,

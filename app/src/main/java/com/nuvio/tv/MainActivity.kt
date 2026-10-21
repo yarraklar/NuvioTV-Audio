@@ -1420,8 +1420,12 @@ private fun LegacySidebarScaffold(
     val contentFocusRequester = remember { FocusRequester() }
     var pendingContentFocusTransfer by remember { mutableStateOf(false) }
     var pendingSidebarFocusRequest by remember { mutableStateOf(false) }
+    // False while the drawer is opening: only the selected row is focusable until our focus
+    // request lands, so the sheet's own grab cannot park focus on the profile first.
+    var legacySidebarFocusSettled by remember { mutableStateOf(true) }
 
     BackHandler(enabled = currentRoute in rootRoutes && drawerState.currentValue == DrawerValue.Closed) {
+        legacySidebarFocusSettled = false
         pendingSidebarFocusRequest = true
         drawerState.setValue(DrawerValue.Open)
     }
@@ -1444,6 +1448,8 @@ private fun LegacySidebarScaffold(
         if (!showSidebar || !pendingSidebarFocusRequest || drawerState.currentValue != DrawerValue.Open) {
             return@LaunchedEffect
         }
+        // Never leave the panel focus-locked if the request cannot be placed.
+        legacySidebarFocusSettled = true
         val targetRoute = selectedDrawerRoute ?: drawerItems.firstOrNull()?.route ?: run {
             pendingSidebarFocusRequest = false
             return@LaunchedEffect
@@ -1479,6 +1485,7 @@ private fun LegacySidebarScaffold(
                     drawerWidth = drawerWidth,
                     openDrawerWidth = openDrawerWidth,
                     openDrawerItemWidth = openDrawerItemWidth,
+                    focusSettled = legacySidebarFocusSettled,
                     drawerItemFocusRequesters = drawerItemFocusRequesters,
                     activeProfileName = activeProfileName,
                     activeProfileColorHex = activeProfileColorHex,
@@ -1488,6 +1495,7 @@ private fun LegacySidebarScaffold(
                     onSwitchProfile = onSwitchProfile,
                     onClose = {
                         drawerState.setValue(DrawerValue.Closed)
+                        legacySidebarFocusSettled = true
                         pendingContentFocusTransfer = false
                     },
                     onDrawerItemClick = { targetRoute ->
@@ -1531,6 +1539,7 @@ private fun LegacySidebarScaffold(
                         ) {
                             if (!longPressBackHeld.value) {
                                 longPressBackHeld.value = true
+                                legacySidebarFocusSettled = false
                                 pendingSidebarFocusRequest = true
                                 drawerState.setValue(DrawerValue.Open)
                             }
@@ -1554,6 +1563,7 @@ private fun LegacySidebarScaffold(
                         if (focusManager.moveFocus(if (isRtl) FocusDirection.Right else FocusDirection.Left)) {
                             true
                         } else {
+                            legacySidebarFocusSettled = false
                             pendingSidebarFocusRequest = true
                             drawerState.setValue(DrawerValue.Open)
                             true
