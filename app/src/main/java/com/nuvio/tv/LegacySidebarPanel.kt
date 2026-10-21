@@ -162,11 +162,15 @@ internal fun LegacySidebarPanel(
                                     .height(NuvioTheme.sizes.sidebar.railItemHeight)
                                     .background(color = profileBgColor, shape = profileItemShape)
                                     .onFocusChanged { isProfileFocused = it.isFocused }
+                                    // focusProperties must come BEFORE clickable: the FocusTarget
+                                    // clickable creates only reads focus properties from the
+                                    // outer (earlier) chain, so after it the guard is dead and
+                                    // the drawer's own grab parks focus on this row.
+                                    .focusProperties { canFocus = isExpanded && focusSettled }
                                     .clickable {
                                         onSwitchProfile()
                                         onClose()
-                                    }
-                                    .focusProperties { canFocus = isExpanded && focusSettled },
+                                    },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Spacer(modifier = Modifier.width(profileLeadingInset))
