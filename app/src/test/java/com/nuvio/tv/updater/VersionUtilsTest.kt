@@ -31,6 +31,18 @@ class VersionUtilsTest {
     }
 
     @Test
+    fun `counter reset on a new minor still counts as an update`() {
+        // 1.0.0-audio.11 -> 1.1.0-audio.1
+        assertTrue(VersionUtils.isRemoteNewer("1.1.0-audio.1", "1.0.0-audio.11"))
+    }
+
+    @Test
+    fun `plain release is newer than any earlier audio build`() {
+        assertTrue(VersionUtils.isRemoteNewer("1.1.0", "1.0.0-audio.11"))
+        assertTrue(VersionUtils.isRemoteNewer("1.1.0", "1.1.0-audio.1"))
+    }
+
+    @Test
     fun `invalid remote version is not offered`() {
         assertFalse(VersionUtils.isRemoteNewer("latest", "1.0.0"))
     }
