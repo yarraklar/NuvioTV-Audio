@@ -92,20 +92,31 @@ val targetAbi = providers.gradleProperty("targetAbi").orNull
     ?.also { require(it in supportedAbis) { "targetAbi must be one of: ${supportedAbis.joinToString()}" } }
 val usePrebuiltDoviBridge = truthy(providers.gradleProperty("usePrebuiltDoviBridge").orNull)
 
-// Release builds get their real identity from the release tag (e.g. v1.0.0-audio.5 ->
-// versionCode 10000 + 5, versionName "1.0.0-audio.5"). Without it every APK shipped as the
-// same 1062/"1.0.0" and installing a new build over an old one could silently keep the old
-// app. Local/debug builds keep the base values.
+// Release builds get their real identity from the release tag. versionCode must grow with
+// versionName in the same order the updater compares them, otherwise Android refuses to
+// install a "newer" APK over an older one. Without a tag every APK shipped as the same
+// 1062/"1.0.0"; local/debug builds keep those values.
+//
+//   v1.0.0-audio.8 -> 10_000_008   (major*10M + minor*100k + patch*1k + audio)
+//   v1.1.0         -> 10_100_999   (counter 999 = no -audio suffix, ranks above its audios)
 val baseVersionCode = 1062
 val baseVersionName = "1.0.0"
 val releaseTag = (env("NUVIO_RELEASE_TAG") ?: providers.gradleProperty("releaseTag").orNull)
     ?.trim()
     ?.takeIf { it.isNotBlank() }
-val releaseTagVersionCode = releaseTag
-    ?.substringAfterLast("-audio.", "")
-    ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-    ?.toInt()
-val appVersionCode = if (releaseTagVersionCode != null) 10000 + releaseTagVersionCode else baseVersionCode
+val releaseTagVersionCode = releaseTag?.let { tag ->
+    val match = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:-audio\.(\d+))?""")
+        .matchEntire(tag)
+        ?: error("Release tag must look like v1.2.3 or v1.2.3-audio.4, got: $tag")
+    val (major, minor, patch) = match.destructured
+    val audio = match.groupValues[4].ifEmpty { "999" }.toInt()
+    listOf(major.toInt(), minor.toInt(), patch.toInt()).zip(listOf(99, 99, 99))
+        .firstOrNull { (value, max) -> value > max }
+        ?.let { (_, max) -> error("Release tag component must be <= $max, got: $tag") }
+    if (audio > 999) error("Audio build number must be <= 999, got: $tag")
+    major.toInt() * 10_000_000 + minor.toInt() * 100_000 + patch.toInt() * 1_000 + audio
+}
+val appVersionCode = releaseTagVersionCode ?: baseVersionCode
 val appVersionName = releaseTag?.removePrefix("v") ?: baseVersionName
 val skipReleaseMinify = truthy(providers.gradleProperty("skipMinify").orNull)
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
