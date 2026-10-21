@@ -141,7 +141,7 @@ fun AboutSettingsContent(
                             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
 
                             if (AppFeaturePolicy.inAppUpdatesEnabled) {
-                                UpdateChannelSettings(initialFocusRequester, modifier = firstRowModifier)
+                                UpdateSettings(initialFocusRequester, modifier = firstRowModifier)
                             }
 
                             SettingsActionRow(

@@ -6,69 +6,39 @@ import org.junit.Test
 
 class ReleaseSelectorTest {
     @Test
-    fun `stable channel excludes GitHub and tag prereleases`() {
+    fun `newest version is first even when the tag looks like a prerelease`() {
         val releases = listOf(
-            release("1.1.0-beta.2", prerelease = true),
-            release("1.1.0-beta.1"),
-            release("1.0.1"),
-            release("1.0.0")
+            release("v1.0.0-audio.6"),
+            release("v1.0.0-audio.10"),
+            release("v1.0.0-audio.9")
         )
 
-        val selected = ReleaseSelector.eligibleReleases(releases, UpdateChannel.STABLE)
-
-        assertEquals(listOf("1.0.1", "1.0.0"), selected.map { it.tagName })
-    }
-
-    @Test
-    fun `beta channel prefers final promotion over its betas`() {
-        val releases = listOf(
-            release("1.1.0-beta.10", prerelease = true),
-            release("1.1.0"),
-            release("1.1.0-beta.9", prerelease = true)
-        )
-
-        val selected = ReleaseSelector.eligibleReleases(releases, UpdateChannel.BETA)
+        val selected = ReleaseSelector.newestFirst(releases)
 
         assertEquals(
-            listOf("1.1.0", "1.1.0-beta.10", "1.1.0-beta.9"),
+            listOf("v1.0.0-audio.10", "v1.0.0-audio.9", "v1.0.0-audio.6"),
             selected.map { it.tagName }
         )
     }
 
     @Test
-    fun `legacy release title marks beta without tag suffix`() {
+    fun `drafts and unparseable tags are excluded`() {
         val releases = listOf(
-            release(tag = "0.7.18", name = "Beta 0.7.18 Hotfix"),
-            release(tag = "0.7.17")
-        )
-
-        val selected = ReleaseSelector.eligibleReleases(releases, UpdateChannel.STABLE)
-
-        assertEquals(listOf("0.7.17"), selected.map { it.tagName })
-    }
-
-    @Test
-    fun `drafts and invalid tags are excluded`() {
-        val releases = listOf(
-            release("1.2.0", draft = true),
+            release("v1.1.0", draft = true),
             release("nightly"),
-            release("1.1.0")
+            release("v1.0.0-audio.7")
         )
 
-        val selected = ReleaseSelector.eligibleReleases(releases, UpdateChannel.BETA)
+        val selected = ReleaseSelector.newestFirst(releases)
 
-        assertEquals(listOf("1.1.0"), selected.map { it.tagName })
+        assertEquals(listOf("v1.0.0-audio.7"), selected.map { it.tagName })
     }
 
-    private fun release(
-        tag: String,
-        name: String = tag,
-        draft: Boolean = false,
-        prerelease: Boolean = false
-    ) = GitHubReleaseDto(
+    private fun release(tag: String, draft: Boolean = false) = GitHubReleaseDto(
         tagName = tag,
-        name = name,
+        name = tag,
         draft = draft,
-        prerelease = prerelease
+        // GitHub also flags these tags as prerelease; selection must ignore that.
+        prerelease = true
     )
 }

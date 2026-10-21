@@ -274,15 +274,8 @@
     <string name="about_version">Версия %1$s</string>
     <string name="about_update_banner_title">Баннер автообновления</string>
     <string name="about_update_banner_subtitle">Показывать баннер при появлении новой версии</string>
-    <string name="about_update_channel_title">Канал обновлений</string>
-    <string name="about_update_channel_subtitle">Выберите тип получаемых обновлений приложения</string>
     <string name="about_check_updates">Проверить обновления</string>
     <string name="about_check_updates_subtitle">Загрузить последний релиз</string>
-    <string name="update_channel_stable">Стабильный</string>
-    <string name="update_channel_beta">Бета</string>
-    <string name="update_channel_dialog_subtitle">Выберите тип обновлений, которые хотите получать</string>
-    <string name="update_channel_stable_description">Подходит для повседневного использования.</string>
-    <string name="update_channel_beta_description">Ранние обновления, которые могут содержать ошибки, нарушать работу функций или вести себя непредсказуемо.</string>
     <string name="about_privacy_policy">Политика конфиденциальности</string>
     <string name="about_privacy_policy_subtitle">Посмотреть политику конфиденциальности</string>
     <string name="support_nuvio_name">Поддержать Nuvio</string>
@@ -1570,7 +1563,6 @@
     <string name="cd_expand_sidebar">Развернуть боковую панель</string>
 
     <string name="update_checking">Проверка обновлений…</string>
-    <string name="update_waiting_for_stable">Вы получите следующий стабильный релиз, как только он станет доступен</string>
     <string name="update_download_complete">Скачивание завершено. Готово к установке.</string>
     <string name="update_up_to_date">Система обновлена. Последние изменения:</string>
     <string name="update_close">Закрыть</string>

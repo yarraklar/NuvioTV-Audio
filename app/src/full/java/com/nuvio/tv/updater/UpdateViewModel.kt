@@ -31,8 +31,7 @@ data class UpdateUiState(
     val showUnknownSourcesDialog: Boolean = false,
     val errorMessage: String? = null,
     val feedbackMessage: String? = null,
-    val updateBannerEnabled: Boolean = true,
-    val updateChannel: UpdateChannel = UpdateChannel.STABLE
+    val updateBannerEnabled: Boolean = true
 )
 
 @HiltViewModel
@@ -50,13 +49,7 @@ class UpdateViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val enabled = updatePreferences.updateBannerEnabled.first()
-            val channel = updatePreferences.getOrInitializeUpdateChannel()
-            _uiState.update {
-                it.copy(
-                    updateBannerEnabled = enabled,
-                    updateChannel = channel
-                )
-            }
+            _uiState.update { it.copy(updateBannerEnabled = enabled) }
             if (enabled && !BuildConfig.IS_DEBUG_BUILD) {
                 checkForUpdates(force = false, showNoUpdateFeedback = false)
             }
@@ -79,7 +72,6 @@ class UpdateViewModel @Inject constructor(
 
         updateCheckJob?.cancel()
         updateCheckJob = viewModelScope.launch {
-            val channel = _uiState.value.updateChannel
             _uiState.update {
                 it.copy(
                     isChecking = true,
@@ -91,7 +83,7 @@ class UpdateViewModel @Inject constructor(
             }
 
             val dismissedTag = updatePreferences.ignoredTag.first()
-            val result = updateRepository.getLatestUpdate(channel)
+            val result = updateRepository.getLatestUpdate()
             updatePreferences.setLastCheckAtMs(System.currentTimeMillis())
 
             result
@@ -119,7 +111,7 @@ class UpdateViewModel @Inject constructor(
                             showUnknownSourcesDialog = false,
                             errorMessage = null,
                             feedbackMessage = if (showNoUpdateFeedback && !remoteNewer) {
-                                noUpdateFeedback(channel)
+                                context.getString(R.string.update_latest_version)
                             } else {
                                 null
                             }
@@ -140,7 +132,7 @@ class UpdateViewModel @Inject constructor(
                             errorMessage = null,
                             feedbackMessage = if (showNoUpdateFeedback) {
                                 if (error is NoEligibleUpdateException) {
-                                    noUpdateFeedback(channel)
+                                    context.getString(R.string.update_latest_version)
                                 } else {
                                     error.message ?: context.getString(R.string.update_error_check_failed)
                                 }
@@ -152,13 +144,6 @@ class UpdateViewModel @Inject constructor(
                 }
         }
     }
-
-    private fun noUpdateFeedback(channel: UpdateChannel): String =
-        if (channel == UpdateChannel.STABLE && VersionUtils.isPrerelease(BuildConfig.VERSION_NAME)) {
-            context.getString(R.string.update_waiting_for_stable)
-        } else {
-            context.getString(R.string.update_latest_version)
-        }
 
     fun dismissBanner() {
         val state = _uiState.value
@@ -198,35 +183,6 @@ class UpdateViewModel @Inject constructor(
             updatePreferences.setUpdateBannerEnabled(enabled)
             if (enabled && changed && !BuildConfig.IS_DEBUG_BUILD) {
                 checkForUpdates(force = false, showNoUpdateFeedback = false)
-            }
-        }
-    }
-
-    fun setUpdateChannel(channel: UpdateChannel) {
-        val state = _uiState.value
-        if (state.updateChannel == channel) return
-
-        updateCheckJob?.cancel()
-        state.downloadedApkPath?.let { File(it).delete() }
-        _uiState.update {
-            it.copy(
-                updateChannel = channel,
-                isChecking = false,
-                update = null,
-                isUpdateAvailable = false,
-                isDownloading = false,
-                downloadProgress = null,
-                downloadedApkPath = null,
-                showBanner = false,
-                showUnknownSourcesDialog = false,
-                errorMessage = null,
-                feedbackMessage = null
-            )
-        }
-        viewModelScope.launch {
-            updatePreferences.setUpdateChannel(channel)
-            if (!BuildConfig.IS_DEBUG_BUILD) {
-                checkForUpdates(force = true, showNoUpdateFeedback = false)
             }
         }
     }

@@ -401,15 +401,8 @@
     <string name="about_version">Sürüm %1$s</string>
     <string name="about_update_banner_title">Otomatik güncelleme bildirimi</string>
     <string name="about_update_banner_subtitle">Yeni sürüm çıktığında bildirim göster</string>
-    <string name="about_update_channel_title">Güncelleme kanalı</string>
-    <string name="about_update_channel_subtitle">Almak istediğiniz uygulama güncellemesi türünü seçin</string>
     <string name="about_check_updates">Güncellemeleri kontrol et</string>
     <string name="about_check_updates_subtitle">En son sürümü indir</string>
-    <string name="update_channel_stable">Kararlı</string>
-    <string name="update_channel_beta">Beta</string>
-    <string name="update_channel_dialog_subtitle">Almak istediğiniz güncelleme türünü seçin</string>
-    <string name="update_channel_stable_description">Günlük kullanım için önerilir.</string>
-    <string name="update_channel_beta_description">Hata içerebilen, özellikleri bozabilen veya beklenmedik şekilde davranabilen erken güncellemeler.</string>
     <string name="about_privacy_policy">Gizlilik Politikası</string>
     <string name="about_privacy_policy_subtitle">Gizlilik politikamızı görüntüleyin</string>
     <string name="support_nuvio_name">Nuvio\'yu Destekle</string>
@@ -2302,7 +2295,6 @@
     <string name="cd_expand_sidebar">Panel Sekmesini Büyüt</string>
 
     <string name="update_checking">Güncellemeler kontrol ediliyor…</string>
-    <string name="update_waiting_for_stable">Sonraki kararlı sürüm yayınlandığında alacaksınız</string>
     <string name="update_download_complete">İndirme tamamlandı. Kurulum için hazır.</string>
     <string name="update_up_to_date">Sistem güncel. En son değişiklikler:</string>
     <string name="update_close">Kapat</string>

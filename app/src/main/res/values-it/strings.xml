@@ -373,15 +373,8 @@
 <string name="about_version">Versione %1$s</string>
 <string name="about_update_banner_title">Banner di aggiornamento automatico</string>
 <string name="about_update_banner_subtitle">Mostra un banner quando è disponibile una nuova versione</string>
-<string name="about_update_channel_title">Canale di aggiornamento</string>
-<string name="about_update_channel_subtitle">Scegli il tipo di aggiornamenti dell\'app da ricevere</string>
 <string name="about_check_updates">Controlla aggiornamenti</string>
 <string name="about_check_updates_subtitle">Scarica l\'ultima versione</string>
-<string name="update_channel_stable">Stabile</string>
-<string name="update_channel_beta">Beta</string>
-<string name="update_channel_dialog_subtitle">Scegli il tipo di aggiornamenti che vuoi ricevere</string>
-<string name="update_channel_stable_description">Pensato per l\'uso quotidiano.</string>
-<string name="update_channel_beta_description">Aggiornamenti anticipati che potrebbero contenere bug, funzionalità non funzionanti o comportamenti inattesi.</string>
 <string name="about_privacy_policy">Informativa sulla privacy</string>
 <string name="about_privacy_policy_subtitle">Visualizza la nostra informativa sulla privacy</string>
 <string name="support_nuvio_name">Sostieni Nuvio</string>
@@ -2254,7 +2247,6 @@
 <string name="cd_expand_sidebar">Espandi barra laterale</string>
 
 <string name="update_checking">Controllo aggiornamenti…</string>
-<string name="update_waiting_for_stable">Riceverai la prossima versione stabile non appena sarà disponibile</string>
 <string name="update_download_complete">Download completato. Pronto per l\'installazione.</string>
 <string name="update_up_to_date">Il sistema è aggiornato. Ultime modifiche:</string>
 <string name="update_close">Chiudi</string>

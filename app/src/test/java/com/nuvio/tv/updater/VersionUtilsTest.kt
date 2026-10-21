@@ -35,8 +35,4 @@ class VersionUtilsTest {
         assertFalse(VersionUtils.isRemoteNewer("latest", "1.0.0"))
     }
 
-    @Test
-    fun `current beta naming is recognized as prerelease`() {
-        assertTrue(VersionUtils.isPrerelease("0.8.12-beta"))
-    }
 }

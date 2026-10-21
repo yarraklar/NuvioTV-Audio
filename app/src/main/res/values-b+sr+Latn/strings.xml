@@ -400,15 +400,8 @@
     <string name="about_version">Verzija %1$s</string>
     <string name="about_update_banner_title">Baner za automatsko ažuriranje</string>
     <string name="about_update_banner_subtitle">Prikaži baner kada je dostupna nova verzija</string>
-    <string name="about_update_channel_title">Kanal ažuriranja</string>
-    <string name="about_update_channel_subtitle">Izaberite vrstu ažuriranja aplikacije koje želite da primate</string>
     <string name="about_check_updates">Proveri ažuriranja</string>
     <string name="about_check_updates_subtitle">Preuzmi najnovije izdanje</string>
-    <string name="update_channel_stable">Stabilno</string>
-    <string name="update_channel_beta">Beta</string>
-    <string name="update_channel_dialog_subtitle">Izaberite vrstu ažuriranja koju želite da primate</string>
-    <string name="update_channel_stable_description">Namenjeno za svakodnevnu upotrebu.</string>
-    <string name="update_channel_beta_description">Rana ažuriranja koja mogu da sadrže greške, poremete funkcije ili se ponašaju neočekivano.</string>
     <string name="about_privacy_policy">Politika privatnosti</string>
     <string name="about_privacy_policy_subtitle">Pogledajte našu politiku privatnosti</string>
     <string name="support_nuvio_name">Podržite Nuvio</string>
@@ -2288,7 +2281,6 @@
     <string name="cd_expand_sidebar">Proširi bočnu traku</string>
 
     <string name="update_checking">Provera ažuriranja…</string>
-    <string name="update_waiting_for_stable">Primićete sledeće stabilno izdanje kada postane dostupno</string>
     <string name="update_download_complete">Preuzimanje je završeno. Spremno za instalaciju.</string>
     <string name="update_up_to_date">Sistem je ažuriran. Najnovije izmene:</string>
     <string name="update_close">Zatvori</string>

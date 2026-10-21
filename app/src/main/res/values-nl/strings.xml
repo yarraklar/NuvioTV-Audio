@@ -390,15 +390,8 @@
     <string name="about_version">Versie %1$s</string>
     <string name="about_update_banner_title">Banner voor automatische updates</string>
     <string name="about_update_banner_subtitle">Toon een banner wanneer er een nieuwe versie beschikbaar is</string>
-    <string name="about_update_channel_title">Updatekanaal</string>
-    <string name="about_update_channel_subtitle">Kies welk type app-updates je wilt ontvangen</string>
     <string name="about_check_updates">Controleren op updates</string>
     <string name="about_check_updates_subtitle">Download de nieuwste versie</string>
-    <string name="update_channel_stable">Stabiel</string>
-    <string name="update_channel_beta">Bèta</string>
-    <string name="update_channel_dialog_subtitle">Kies welk type updates je wilt ontvangen</string>
-    <string name="update_channel_stable_description">Bedoeld voor dagelijks gebruik.</string>
-    <string name="update_channel_beta_description">Vroege updates die fouten kunnen bevatten, functies kunnen breken of zich onverwacht kunnen gedragen.</string>
     <string name="about_privacy_policy">Privacybeleid</string>
     <string name="about_privacy_policy_subtitle">Bekijk ons privacybeleid</string>
     <string name="support_nuvio_name">Steun Nuvio</string>
@@ -2261,7 +2254,6 @@
     <string name="cd_expand_sidebar">Zijbalk uitvouwen</string>
 
     <string name="update_checking">Controleren op updates…</string>
-    <string name="update_waiting_for_stable">Je ontvangt de volgende stabiele release zodra die beschikbaar is</string>
     <string name="update_download_complete">Download voltooid. Klaar om te installeren.</string>
     <string name="update_up_to_date">Het systeem is up-to-date. Laatste wijzigingen:</string>
     <string name="update_close">Sluiten</string>

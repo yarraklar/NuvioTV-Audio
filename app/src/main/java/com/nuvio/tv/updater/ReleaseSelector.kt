@@ -3,43 +3,20 @@ package com.nuvio.tv.updater
 import com.nuvio.tv.data.remote.dto.GitHubReleaseDto
 
 internal object ReleaseSelector {
-    private val prereleaseNamePattern = Regex(
-        "(?:^|[\\s._-])(alpha|beta|rc|preview)(?:[\\s._-]|$)",
-        RegexOption.IGNORE_CASE
-    )
-
-    fun eligibleReleases(
-        releases: List<GitHubReleaseDto>,
-        channel: UpdateChannel
-    ): List<GitHubReleaseDto> = releases
+    /**
+     * Every published release, newest first. Prerelease flags are ignored on purpose: the
+     * app's own releases are tagged `-audio.N`, which semver (and GitHub) call prerelease,
+     * and they must all still be delivered.
+     */
+    fun newestFirst(releases: List<GitHubReleaseDto>): List<GitHubReleaseDto> = releases
         .asSequence()
         .filterNot(GitHubReleaseDto::draft)
         .mapNotNull { release ->
-            val version = releaseVersion(release) ?: return@mapNotNull null
-            ReleaseCandidate(
-                release = release,
-                version = version,
-                prerelease = isPrerelease(release, version)
-            )
+            val version = VersionUtils.parse(release.tagName) ?: VersionUtils.parse(release.name)
+                ?: return@mapNotNull null
+            release to version
         }
-        .filter { candidate -> channel == UpdateChannel.BETA || !candidate.prerelease }
-        .sortedByDescending(ReleaseCandidate::version)
-        .map(ReleaseCandidate::release)
+        .sortedByDescending { it.second }
+        .map { it.first }
         .toList()
-
-    private fun releaseVersion(release: GitHubReleaseDto): SemanticVersion? =
-        VersionUtils.parse(release.tagName) ?: VersionUtils.parse(release.name)
-
-    private fun isPrerelease(
-        release: GitHubReleaseDto,
-        version: SemanticVersion
-    ): Boolean = release.prerelease ||
-        version.prerelease.isNotEmpty() ||
-        prereleaseNamePattern.containsMatchIn(release.name.orEmpty())
-
-    private data class ReleaseCandidate(
-        val release: GitHubReleaseDto,
-        val version: SemanticVersion,
-        val prerelease: Boolean
-    )
 }

@@ -3156,13 +3156,6 @@
     <string name="appearance_app_icon_rose_gold">Ružové zlato</string>
     <string name="appearance_app_icon_copper">Medená</string>
     <string name="appearance_app_icon_graphite">Grafitová</string>
-    <string name="about_update_channel_title">Kanál aktualizácií</string>
-    <string name="about_update_channel_subtitle">Vyberte typ aktualizácií aplikácie, ktoré chcete prijímať</string>
-    <string name="update_channel_stable">Stabilný</string>
-    <string name="update_channel_beta">Beta</string>
-    <string name="update_channel_dialog_subtitle">Vyberte typ aktualizácií, ktoré chcete prijímať</string>
-    <string name="update_channel_stable_description">Určené na každodenné používanie</string>
-    <string name="update_channel_beta_description">Skoršie aktualizácie, ktoré môžu obsahovať chyby, nefunkčné funkcie alebo sa správať neočakávane</string>
     <string name="advanced_player_stats_hud_subtitle">Zobraziť tlačidlo v informáciách o streame na zapnutie/vypnutie živých údajov o CPU, pamäti, vyrovnávacej pamäti, dátovom toku a teplote počas prehrávania</string>
     <string name="profile_copy_settings_label">Kopírovať nastavenia</string>
     <string name="profile_copy_settings_setup_title">Nastavenia profilu</string>
@@ -3186,8 +3179,6 @@
     <string name="profile_copy_settings_created_success">Profil bol vytvorený s nastaveniami z profilu %1$s.</string>
     <string name="profile_copy_settings_created_error">Profil bol vytvorený, ale nastavenia sa nepodarilo skopírovať. Môžete to skúsiť znova v Možnostiach profilu.</string>
     <string name="profile_create_error">Profil sa nepodarilo vytvoriť. Skúste to znova.</string>
-    <string name="update_waiting_for_stable">Ďalšiu stabilnú verziu dostanete hneď, ako bude k dispozícii</string>
-
     <string name="advanced_rgb565">Dekódovanie obrazu v RGB565</string>
     <string name="advanced_rgb565_subtitle">Pre vhodné nepriehľadné obrázky použiť 16-bitovú farbu s nižšou pamäťovou náročnosťou.. Zmena tejto možnosti reštartuje aplikáciu.</string>
     <string name="audio_mpv_hi10p_gnext_sw_title">Softvérová záloha Hi10P G-NEXT (iba pre MPV)</string>

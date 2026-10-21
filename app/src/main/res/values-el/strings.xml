@@ -382,13 +382,6 @@
   <string name="about_check_updates_subtitle">Λήψη τελευταίας έκδοσης</string>
   <string name="about_update_banner_title">Αυτόματο banner ενημέρωσης</string>
   <string name="about_update_banner_subtitle">Εμφάνιση banner όταν είναι διαθέσιμη νέα έκδοση</string>
-  <string name="about_update_channel_title">Κανάλι ενημερώσεων</string>
-  <string name="about_update_channel_subtitle">Επιλέξτε τον τύπο ενημερώσεων εφαρμογής που θέλετε να λαμβάνετε</string>
-  <string name="update_channel_stable">Σταθερό</string>
-  <string name="update_channel_beta">Beta</string>
-  <string name="update_channel_dialog_subtitle">Επιλέξτε τον τύπο ενημερώσεων που θέλετε να λαμβάνετε</string>
-  <string name="update_channel_stable_description">Προορίζεται για καθημερινή χρήση.</string>
-  <string name="update_channel_beta_description">Πρώιμες ενημερώσεις που μπορεί να περιέχουν σφάλματα, να χαλάνε λειτουργίες ή να συμπεριφέρονται απροσδόκητα.</string>
   <string name="about_privacy_policy">Πολιτική απορρήτου</string>
   <string name="about_privacy_policy_subtitle">Δείτε την πολιτική απορρήτου μας</string>
   <string name="about_supporters_contributors">Υποστηρικτές &amp; Συνεισφέροντες</string>
@@ -2091,7 +2084,6 @@
   <string name="settings_rounded_ui">Στρογγυλεμένο UI</string>
   <string name="cd_expand_sidebar">Επέκταση πλευρικής μπάρας</string>
   <string name="update_checking">Έλεγχος ενημερώσεων…</string>
-  <string name="update_waiting_for_stable">Θα λάβετε την επόμενη σταθερή έκδοση όταν γίνει διαθέσιμη</string>
   <string name="update_download_complete">Η λήψη ολοκληρώθηκε. Έτοιμο για εγκατάσταση.</string>
   <string name="update_up_to_date">Το σύστημα είναι ενημερωμένο. Τελευταίες αλλαγές:</string>
   <string name="update_close">Κλείσιμο</string>

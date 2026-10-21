@@ -3209,15 +3209,6 @@
     <string name="player_live_watched">NA ŻYWO  %1$s</string>
 
     <!-- Update channel -->
-    <string name="about_update_channel_title">Kanał aktualizacji</string>
-    <string name="about_update_channel_subtitle">Wybierz rodzaj aktualizacji aplikacji</string>
-    <string name="update_channel_stable">Stabilny</string>
-    <string name="update_channel_stable_description">Przeznaczony do codziennego użytku.</string>
-    <string name="update_channel_beta">Beta</string>
-    <string name="update_channel_beta_description">Wczesne aktualizacje, które mogą zawierać błędy, uszkadzać funkcje lub działać niestabilnie.</string>
-    <string name="update_channel_dialog_subtitle">Wybierz rodzaj aktualizacji, które chcesz otrzymywać</string>
-    <string name="update_waiting_for_stable">Otrzymasz następną stabilną wersję, gdy będzie dostępna</string>
-
     <!-- Advanced settings -->
     <string name="advanced_player_stats_hud_subtitle">Pokaż przycisk w informacjach o strumieniu, umożliwiający podgląd na żywo użycia CPU, pamięci, bufora, bitrate i temperatury podczas odtwarzania</string>
     <string name="advanced_rgb565">Dekodowanie obrazu RGB565</string>

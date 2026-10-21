@@ -23,7 +23,7 @@ class UpdateRepositoryTest {
             listOf(release(assetId = 42, name = "Nuvio-Audio-1.0.0-audio.7-universal.apk"))
         )
 
-        val update = UpdateRepository(api).getLatestUpdate(UpdateChannel.BETA).getOrThrow()
+        val update = UpdateRepository(api).getLatestUpdate().getOrThrow()
 
         assertEquals(42L, update.assetId)
         assertEquals("1.0.0-audio.7", update.tag.removePrefix("v"))
@@ -35,13 +35,28 @@ class UpdateRepositoryTest {
             listOf(release(assetId = null, name = "Nuvio-Audio-1.0.0-audio.7-universal.apk"))
         )
 
-        val result = UpdateRepository(api).getLatestUpdate(UpdateChannel.BETA)
+        val result = UpdateRepository(api).getLatestUpdate()
 
         assertTrue(result.isFailure)
     }
 
-    private fun release(assetId: Long?, name: String) = GitHubReleaseDto(
-        tagName = "v1.0.0-audio.7",
+    @Test
+    fun `newest audio tag wins even though it is a prerelease`() = runTest {
+        coEvery { api.getReleases(any(), any(), any()) } returns Response.success(
+            listOf(
+                release(assetId = 1, name = "Nuvio-Audio-1.0.0-audio.6-universal.apk", tag = "v1.0.0-audio.6"),
+                release(assetId = 2, name = "Nuvio-Audio-1.0.0-audio.7-universal.apk", tag = "v1.0.0-audio.7")
+            )
+        )
+
+        val update = UpdateRepository(api).getLatestUpdate().getOrThrow()
+
+        assertEquals("v1.0.0-audio.7", update.tag)
+        assertEquals(2L, update.assetId)
+    }
+
+    private fun release(assetId: Long?, name: String, tag: String = "v1.0.0-audio.7") = GitHubReleaseDto(
+        tagName = tag,
         name = "Nuvio Audio 1.0.0",
         assets = listOf(
             GitHubAssetDto(
