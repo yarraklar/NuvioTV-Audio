@@ -5,7 +5,7 @@ data class AppUpdate(
     val title: String,
     val notes: String,
     val releaseUrl: String?,
+    val assetId: Long,
     val assetName: String,
-    val assetUrl: String,
     val assetSizeBytes: Long?
 )

@@ -65,6 +65,17 @@ class UpdateViewModel @Inject constructor(
 
     fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean) {
         if (!force && !_uiState.value.updateBannerEnabled) return
+        // Without the token GitHub answers 404 for this private repo. Failing here keeps the
+        // user from being told they are up to date when nothing was actually checked.
+        if (BuildConfig.GITHUB_UPDATE_TOKEN.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    isChecking = false,
+                    feedbackMessage = context.getString(R.string.update_error_check_failed)
+                )
+            }
+            return
+        }
 
         updateCheckJob?.cancel()
         updateCheckJob = viewModelScope.launch {
@@ -235,7 +246,7 @@ class UpdateViewModel @Inject constructor(
             val safeName = update.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val destination = File(File(context.cacheDir, "updates"), safeName)
             val result = withContext(Dispatchers.IO) {
-                apkDownloader.download(update.assetUrl, destination) { downloaded, total ->
+                apkDownloader.download(update.assetId, destination) { downloaded, total ->
                     val progress = if (total != null && total > 0) {
                         (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                     } else {

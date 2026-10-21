@@ -497,13 +497,29 @@ object NetworkModule {
 
     // --- GitHub Releases API (in-app updates) ---
 
+    // The release repo is private, so every request needs a read-only token. OkHttp drops
+    // Authorization on cross-host redirects, so the token never reaches the asset CDN.
+    private fun gitHubAuthenticatedClient(base: OkHttpClient): OkHttpClient {
+        val token = BuildConfig.GITHUB_UPDATE_TOKEN
+        if (token.isBlank()) return base
+        return base.newBuilder()
+            .addInterceptor { chain ->
+                val request = chain.request().newBuilder()
+                    .header("Authorization", "Bearer $token")
+                    .header("X-GitHub-Api-Version", "2022-11-28")
+                    .build()
+                chain.proceed(request)
+            }
+            .build()
+    }
+
     @Provides
     @Singleton
     @Named("github")
     fun provideGitHubRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://api.github.com/")
-            .client(okHttpClient)
+            .client(gitHubAuthenticatedClient(okHttpClient))
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
 

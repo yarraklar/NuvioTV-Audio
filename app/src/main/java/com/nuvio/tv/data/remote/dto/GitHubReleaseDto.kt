@@ -16,6 +16,7 @@ data class GitHubReleaseDto(
 
 @JsonClass(generateAdapter = true)
 data class GitHubAssetDto(
+    val id: Long? = null,
     val name: String,
     @Json(name = "browser_download_url") val browserDownloadUrl: String,
     val size: Long? = null,

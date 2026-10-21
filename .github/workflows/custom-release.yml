@@ -29,6 +29,7 @@ jobs:
       RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
       RELEASE_KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
       RELEASE_STORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
+      GITHUB_UPDATE_TOKEN: ${{ secrets.NUVIO_UPDATE_TOKEN }}
 
     steps:
       - name: Checkout
@@ -49,6 +50,11 @@ jobs:
           set -euo pipefail
           if [[ -z "${LOCAL_PROPERTIES_BASE64}" || -z "${RELEASE_KEYSTORE_BASE64}" ]]; then
             echo "LOCAL_PROPERTIES_BASE64 and NUVIO_RELEASE_KEYSTORE_BASE64 are required." >&2
+            exit 1
+          fi
+          # Baked into BuildConfig so the app can read this private repo's releases.
+          if [[ -z "${GITHUB_UPDATE_TOKEN}" ]]; then
+            echo "NUVIO_UPDATE_TOKEN secret is required for in-app updates." >&2
             exit 1
           fi
 

@@ -44,6 +44,7 @@ class UpdateRepository @Inject constructor(
                 }
                 ?: throw NoEligibleUpdateException(channel)
             val (dto, asset) = releaseWithAsset
+            val assetId = asset.id ?: error("Release asset has no id")
 
             val tag = dto.tagName?.takeIf { it.isNotBlank() }
                 ?: dto.name?.takeIf { it.isNotBlank() }
@@ -54,8 +55,8 @@ class UpdateRepository @Inject constructor(
                 title = dto.name?.takeIf { it.isNotBlank() } ?: tag,
                 notes = dto.body.orEmpty(),
                 releaseUrl = dto.htmlUrl,
+                assetId = assetId,
                 assetName = asset.name,
-                assetUrl = asset.browserDownloadUrl,
                 assetSizeBytes = asset.size
             )
         }

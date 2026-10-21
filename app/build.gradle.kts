@@ -71,6 +71,11 @@ val sentryProject = providers.environmentVariable("SENTRY_PROJECT").orNull?.trim
     ?: resolveProperty(devProperties, localProperties, "SENTRY_PROJECT").takeIf { it.isNotBlank() }
 val sentryMappingUploadEnabled = sentryAuthToken != null && sentryOrg != null && sentryProject != null
 
+// Read-only token for the private release repo. Without it GitHub returns 404 for
+// private releases, so in-app update checks cannot work. Supplied by CI secret.
+val githubUpdateToken = env("GITHUB_UPDATE_TOKEN")
+    ?: localProperties.getProperty("GITHUB_UPDATE_TOKEN", "")
+
 fun env(name: String): String? = providers.environmentVariable(name).orNull
 
 fun truthy(value: String?): Boolean {
@@ -175,6 +180,7 @@ android {
         // In-app updater (GitHub Releases)
         buildConfigField("String", "GITHUB_OWNER", "\"yarraklar\"")
         buildConfigField("String", "GITHUB_REPO", "\"NuvioTV-Audio\"")
+        buildConfigField("String", "GITHUB_UPDATE_TOKEN", buildConfigString(githubUpdateToken))
     }
 
     flavorDimensions += "distribution"
@@ -183,8 +189,8 @@ android {
             dimension = "distribution"
             applicationIdSuffix = ".audio"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            // Private GitHub releases cannot be checked without authentication.
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
+            // Works for the private release repo via GITHUB_UPDATE_TOKEN (see UpdateRepository).
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
