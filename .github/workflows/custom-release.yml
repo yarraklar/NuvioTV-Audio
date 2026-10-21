@@ -147,10 +147,17 @@ jobs:
 
       - name: Verify and stage APKs
         shell: bash
+        env:
+          NUVIO_RELEASE_TAG: ${{ inputs.tag }}
+          # Keep the pre-tag naming when no tag is given (push builds only verify).
+          NUVIO_APK_BASE_VERSION: ${{ inputs.tag == '' && '1.0.0' || '' }}
         run: |
           set -euo pipefail
           mkdir -p dist
           shopt -s nullglob
+          # Asset names follow the release tag, so the filename can never claim an older version.
+          base_version="${NUVIO_APK_BASE_VERSION:-${NUVIO_RELEASE_TAG#v}}"
+
           apks=(app/build/outputs/apk/full/release/*.apk)
           if (( ${#apks[@]} == 0 )); then
             echo "No release APK was produced." >&2
@@ -161,9 +168,9 @@ jobs:
             echo "Verifying ${apk}..."
             python3 scripts/verify-custom-apk.py "${apk}"
             filename="$(basename "${apk}")"
-            staged_name="$(echo "${filename}" | sed -E 's/^app-full-(.*)-release\.apk$/Nuvio-Audio-1.0.0-\1.apk/')"
+            staged_name="$(echo "${filename}" | sed -E "s/^app-full-(.*)-release\\.apk$/Nuvio-Audio-${base_version}-\\1.apk/")"
             if [[ "${staged_name}" == "${filename}" ]]; then
-              staged_name="Nuvio-Audio-1.0.0-${filename}"
+              staged_name="Nuvio-Audio-${base_version}-${filename}"
             fi
             cp "${apk}" "dist/${staged_name}"
             echo "Staged dist/${staged_name}"
