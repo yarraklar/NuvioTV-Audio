@@ -14,8 +14,10 @@ on:
 permissions:
   contents: write
 
+# Release runs carry a tag and must never be cancelled by the push verification
+# build that follows the same commit; only superseded verification builds cancel.
 concurrency:
-  group: nuvio-audio-release-${{ github.ref }}
+  group: nuvio-audio-release-${{ github.ref }}-${{ inputs.tag != '' && 'release' || 'build' }}
   cancel-in-progress: true
 
 jobs:
