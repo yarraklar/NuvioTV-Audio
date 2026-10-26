@@ -521,7 +521,6 @@ fun ContentCard(
                     apiType = item.apiType,
                     isSeries = item.type == com.nuvio.tv.domain.model.ContentType.SERIES ||
                         item.type == com.nuvio.tv.domain.model.ContentType.TV,
-                    focused = isFocused,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .zIndex(2f)

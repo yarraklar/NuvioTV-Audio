@@ -132,24 +132,21 @@ internal fun ReleaseQualityBadgeProvider(content: @Composable () -> Unit) {
  * The label for this title. Null while the answer is still outstanding, when cub has no quality
  * for it, or when the user turned the badge off.
  *
- * [focused] gates the lookup: a lazy row composes every card it holds, so asking from composition
- * would spend two network calls on each of them the moment the row scrolls into view. Only the
- * card the user actually lands on asks; a cached answer from an earlier visit is used regardless.
+ * The lookup starts a moment after the card composes rather than immediately: a fast scroll
+ * disposes the cards it sweeps past, which cancels this effect, so only cards that actually stay
+ * on screen are asked for. That keeps a long catalogue walk to one request per card the user
+ * looked at, and the repository caches each answer.
  */
 @Composable
 internal fun rememberReleaseQualityLabel(
     itemId: String,
     apiType: String,
-    isSeries: Boolean,
-    focused: Boolean
+    isSeries: Boolean
 ): String? {
     val badges = LocalReleaseQualityBadges.current
     if (!badges.enabled) return null
-    LaunchedEffect(itemId, focused) {
-        if (!focused) return@LaunchedEffect
-        // Focus moving on re-keys this effect, which cancels the delay, so a D-pad sweep over a
-        // row costs nothing: only the card the user stops on is looked up.
-        delay(RELEASE_QUALITY_FOCUS_SETTLE_MS)
+    LaunchedEffect(itemId) {
+        delay(RELEASE_QUALITY_SHOW_DELAY_MS)
         badges.request(itemId, apiType, isSeries)
     }
     // derivedStateOf, not a direct map read: a SnapshotStateMap invalidates every reader when any
@@ -161,8 +158,8 @@ internal fun rememberReleaseQualityLabel(
     return label
 }
 
-/** Matches the debounce the home enrichment pipeline already waits before fetching. */
-private const val RELEASE_QUALITY_FOCUS_SETTLE_MS = 220L
+/** Long enough that a card merely scrolled past is disposed before this fires. */
+private const val RELEASE_QUALITY_SHOW_DELAY_MS = 220L
 
 /** Bottom-right badge over poster artwork. */
 @Composable
@@ -170,10 +167,9 @@ fun ReleaseQualityOverlay(
     itemId: String,
     apiType: String,
     isSeries: Boolean,
-    focused: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val label = rememberReleaseQualityLabel(itemId, apiType, isSeries, focused) ?: return
+    val label = rememberReleaseQualityLabel(itemId, apiType, isSeries) ?: return
     Box(
         modifier = modifier
             .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp))

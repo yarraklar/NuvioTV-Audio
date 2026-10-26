@@ -305,8 +305,7 @@ fun HeroContentSection(
                     val releaseQualityLabel = rememberReleaseQualityLabel(
                         itemId = meta.id,
                         apiType = meta.apiType,
-                        isSeries = isSeriesApi,
-                        focused = true
+                        isSeries = isSeriesApi
                     )
                     if (!creditLine.isNullOrBlank() || releaseQualityLabel != null) {
                         Row(
