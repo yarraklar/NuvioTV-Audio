@@ -115,7 +115,9 @@ class TmdbService @Inject constructor(
             requestDeferred.cancel(e)
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Error looking up TMDB ID for $imdbId: ${e.message}", e)
+            // One line, no stack: this fires for every offline/skewed-clock TV and the full trace
+            // buried the actual cause ("Chain validation failed") under thousands of lines.
+            Log.w(TAG, "Error looking up TMDB ID for $imdbId: ${e.message}")
             requestDeferred.complete(null)
             null
         } finally {
@@ -189,7 +191,7 @@ class TmdbService @Inject constructor(
             requestDeferred.cancel(e)
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Error looking up IMDB ID for $tmdbId: ${e.message}", e)
+            Log.w(TAG, "Error looking up IMDB ID for $tmdbId: ${e.message}")
             requestDeferred.complete(null)
             null
         } finally {
