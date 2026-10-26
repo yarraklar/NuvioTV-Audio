@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -76,6 +77,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.nuvio.tv.ui.components.ReleaseQualityOverlay
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.nuvio.tv.LocalContentFocusRequester
@@ -1278,6 +1280,16 @@ private fun WuPosterCard(
                         fallback = bgPainter
                     )
                 }
+
+                ReleaseQualityOverlay(
+                    itemId = item.id,
+                    apiType = item.apiType,
+                    isSeries = item.type == com.nuvio.tv.domain.model.ContentType.SERIES ||
+                        item.type == com.nuvio.tv.domain.model.ContentType.TV,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .zIndex(2f)
+                )
             }
         }
 
