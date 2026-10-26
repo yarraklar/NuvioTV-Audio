@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -118,6 +120,8 @@ private fun String.isTmdbLookupable(): Boolean {
 internal fun ReleaseQualityBadgeProvider(content: @Composable () -> Unit) {
     val viewModel: ReleaseQualityBadgeViewModel = hiltViewModel()
     val enabled by viewModel.enabled.collectAsStateWithLifecycle()
+    // The map is read through the instance, so a new label must not rebuild the local: doing so
+    // would invalidate every card reading it, which is a whole-screen recomposition per answer.
     val badges = remember(enabled) {
         ReleaseQualityBadges(enabled = enabled, labels = viewModel.labels, request = viewModel::request)
     }
@@ -125,16 +129,40 @@ internal fun ReleaseQualityBadgeProvider(content: @Composable () -> Unit) {
 }
 
 /**
- * The label for this title, asking cub.best the first time it is needed. Null while the answer
- * is still outstanding, when cub has no quality for it, or when the user turned the badge off.
+ * The label for this title. Null while the answer is still outstanding, when cub has no quality
+ * for it, or when the user turned the badge off.
+ *
+ * [focused] gates the lookup: a lazy row composes every card it holds, so asking from composition
+ * would spend two network calls on each of them the moment the row scrolls into view. Only the
+ * card the user actually lands on asks; a cached answer from an earlier visit is used regardless.
  */
 @Composable
-internal fun rememberReleaseQualityLabel(itemId: String, apiType: String, isSeries: Boolean): String? {
+internal fun rememberReleaseQualityLabel(
+    itemId: String,
+    apiType: String,
+    isSeries: Boolean,
+    focused: Boolean
+): String? {
     val badges = LocalReleaseQualityBadges.current
     if (!badges.enabled) return null
-    LaunchedEffect(itemId) { badges.request(itemId, apiType, isSeries) }
-    return badges.labelFor(itemId)
+    LaunchedEffect(itemId, focused) {
+        if (!focused) return@LaunchedEffect
+        // Focus moving on re-keys this effect, which cancels the delay, so a D-pad sweep over a
+        // row costs nothing: only the card the user stops on is looked up.
+        delay(RELEASE_QUALITY_FOCUS_SETTLE_MS)
+        badges.request(itemId, apiType, isSeries)
+    }
+    // derivedStateOf, not a direct map read: a SnapshotStateMap invalidates every reader when any
+    // key changes, so reading the map straight would recompose every visible card each time one
+    // answer arrives. This recomputes cheaply and only reports a change for its own card.
+    val label by remember(itemId, badges) {
+        derivedStateOf { badges.labelFor(itemId) }
+    }
+    return label
 }
+
+/** Matches the debounce the home enrichment pipeline already waits before fetching. */
+private const val RELEASE_QUALITY_FOCUS_SETTLE_MS = 220L
 
 /** Bottom-right badge over poster artwork. */
 @Composable
@@ -142,9 +170,10 @@ fun ReleaseQualityOverlay(
     itemId: String,
     apiType: String,
     isSeries: Boolean,
+    focused: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val label = rememberReleaseQualityLabel(itemId, apiType, isSeries) ?: return
+    val label = rememberReleaseQualityLabel(itemId, apiType, isSeries, focused) ?: return
     Box(
         modifier = modifier
             .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp))

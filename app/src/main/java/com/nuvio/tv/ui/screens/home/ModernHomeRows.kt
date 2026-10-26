@@ -1462,6 +1462,7 @@ private fun ModernCarouselCard(
                         apiType = preview.apiType,
                         isSeries = preview.type == com.nuvio.tv.domain.model.ContentType.SERIES ||
                             preview.type == com.nuvio.tv.domain.model.ContentType.TV,
+                        focused = isFocused,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .zIndex(2f)
