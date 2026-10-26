@@ -1519,8 +1519,16 @@ class MetaDetailsViewModel @Inject constructor(
                 status = enrichment.status ?: updated.status,
                 ageRating = enrichment.ageRating ?: updated.ageRating,
                 country = enrichment.countries?.joinToString(", ") ?: updated.country,
-                language = enrichment.language ?: updated.language,
-                // 0 means TMDB has no figure; keep the Meta field empty instead of showing "$0".
+                language = enrichment.language ?: updated.language
+            )
+        }
+
+        // Budget/box office ride the master TMDB switch only, not the Details sub-toggle: the
+        // Details row is labelled runtime/status/country/language, and a film with those already
+        // filled in by its addon would never show its figures otherwise.
+        if (enrichment != null) {
+            updated = updated.copy(
+                // TMDB answers 0 for a figure it does not know; keep the field empty, not "$0".
                 budget = enrichment.budget?.takeIf { it > 0 } ?: updated.budget,
                 revenue = enrichment.revenue?.takeIf { it > 0 } ?: updated.revenue
             )
