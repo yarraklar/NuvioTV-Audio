@@ -1,7 +1,7 @@
 package com.nuvio.tv.ui.util
 
 /**
- * Compact USD label for TMDB's budget/revenue figures ("$150M", "$1.5B").
+ * Compact USD label for TMDB's budget/revenue figures ("$150M", "$750K", "$1.5B").
  * Null for zero or negative, which is what TMDB reports for a title whose figures it has not got.
  */
 fun formatHeroMoney(amountUsd: Long): String? {
@@ -13,6 +13,7 @@ fun formatHeroMoney(amountUsd: Long): String? {
             "$${text}B"
         }
         amountUsd >= 1_000_000L -> "$${amountUsd / 1_000_000L}M"
+        amountUsd >= 1_000L -> "$${amountUsd / 1_000L}K"
         else -> "$$amountUsd"
     }
 }
