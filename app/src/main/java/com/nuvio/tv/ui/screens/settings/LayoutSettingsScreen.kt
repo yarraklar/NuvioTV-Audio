@@ -483,6 +483,19 @@ fun LayoutSettingsContent(
                         onFocused = { focusedSection = LayoutSettingsSection.HOME_CONTENT }
                     )
                     CompactToggleRow(
+                        title = stringResource(R.string.layout_release_quality_badge),
+                        subtitle = stringResource(R.string.layout_release_quality_badge_sub),
+                        checked = uiState.releaseQualityBadgeEnabled,
+                        onToggle = {
+                            viewModel.onEvent(
+                                LayoutSettingsEvent.SetReleaseQualityBadgeEnabled(
+                                    !uiState.releaseQualityBadgeEnabled
+                                )
+                            )
+                        },
+                        onFocused = { focusedSection = LayoutSettingsSection.HOME_CONTENT }
+                    )
+                    CompactToggleRow(
                         title = stringResource(R.string.layout_overall_ratings),
                         subtitle = stringResource(
                             if (uiState.homeImdbRatingsVisibility.showRatings) {

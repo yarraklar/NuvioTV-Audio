@@ -1006,6 +1006,8 @@
     <string name="layout_discover_location_in_search_desc">Keşif, Arama sekmesinin içinde görünür.</string>
     <string name="layout_discover_location_in_sidebar">Yan panelde göster</string>
     <string name="layout_discover_location_in_sidebar_desc">Keşif, yan panelde kendi öğesi olarak görünür.</string>
+    <string name="layout_release_quality_badge">Sürüm Kalitesi Rozeti</string>
+    <string name="layout_release_quality_badge_sub">Posterlerde ve ayrıntılarda cub.best kaynak kalitesini (WEB-DL, 4K, TS…) göster.</string>
     <string name="layout_poster_labels">Poster Etiketlerini Göster</string>
     <string name="layout_poster_labels_sub">Satırlardaki, ızgaradaki ve tümünü gör listesindeki başlıkları posterlerin altında göster.</string>
     <string name="layout_addon_name">Eklenti Adını Göster</string>

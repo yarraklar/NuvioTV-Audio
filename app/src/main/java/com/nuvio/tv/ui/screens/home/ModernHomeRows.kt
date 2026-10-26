@@ -113,6 +113,7 @@ import com.nuvio.tv.ui.components.continueWatchingUsesEpisodeThumbnails
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
 import com.nuvio.tv.ui.components.TrailerPlayer
+import com.nuvio.tv.ui.components.ReleaseQualityOverlay
 import com.nuvio.tv.ui.components.WatchedMarker
 import com.nuvio.tv.ui.components.placeholderCardShimmer
 import com.nuvio.tv.ui.components.nuvioCardDepth
@@ -1452,6 +1453,18 @@ private fun ModernCarouselCard(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth(0.62f)
                             .padding(start = 10.dp, end = 10.dp, bottom = NuvioTheme.spacing.md)
+                    )
+                }
+
+                item.metaPreview?.let { preview ->
+                    ReleaseQualityOverlay(
+                        itemId = preview.id,
+                        apiType = preview.apiType,
+                        isSeries = preview.type == com.nuvio.tv.domain.model.ContentType.SERIES ||
+                            preview.type == com.nuvio.tv.domain.model.ContentType.TV,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .zIndex(2f)
                     )
                 }
 

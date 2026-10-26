@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.navigation
 
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.components.PlaybackAvailabilityProvider
+import com.nuvio.tv.ui.components.ReleaseQualityBadgeProvider
 import com.nuvio.tv.ui.components.LocalPlaybackAvailability
 import com.nuvio.tv.ui.components.canStream
 import android.widget.Toast
@@ -65,7 +66,9 @@ fun NuvioNavHost(
     hideBuiltInHeaders: Boolean = false
 ) {
     PlaybackAvailabilityProvider {
-        PlaybackNavHost(navController, startDestination, hideBuiltInHeaders)
+        ReleaseQualityBadgeProvider {
+            PlaybackNavHost(navController, startDestination, hideBuiltInHeaders)
+        }
     }
 }
 

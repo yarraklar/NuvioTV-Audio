@@ -67,6 +67,8 @@ import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.NextToWatch
 import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
 import com.nuvio.tv.ui.components.MDBListRatingsRow
+import com.nuvio.tv.ui.components.ReleaseQualityMetaBadge
+import com.nuvio.tv.ui.components.rememberReleaseQualityLabel
 import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
@@ -298,16 +300,31 @@ fun HeroContentSection(
 
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 
-                    // Director/Writer line above description
-                    if (!creditLine.isNullOrBlank()) {
-                        Text(
-                            text = creditLine,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = NuvioTheme.extendedColors.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(0.6f)
-                        )
+                    // Director/Writer line above description, with the cub.best release quality
+                    // badge beside it in the same bordered style as the age/status badge below.
+                    val releaseQualityLabel = rememberReleaseQualityLabel(
+                        itemId = meta.id,
+                        apiType = meta.apiType,
+                        isSeries = isSeriesApi
+                    )
+                    if (!creditLine.isNullOrBlank() || releaseQualityLabel != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(0.6f),
+                            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!creditLine.isNullOrBlank()) {
+                                Text(
+                                    text = creditLine,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NuvioTheme.extendedColors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            releaseQualityLabel?.let { ReleaseQualityMetaBadge(it) }
+                        }
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
                     }
 

@@ -80,6 +80,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val modernLandscapePostersEnabledKey = booleanPreferencesKey("modern_landscape_posters_enabled")
     private val heroSectionEnabledKey = booleanPreferencesKey("hero_section_enabled")
     private val posterLabelsEnabledKey = booleanPreferencesKey("poster_labels_enabled")
+    private val releaseQualityBadgeEnabledKey = booleanPreferencesKey("release_quality_badge_enabled")
     private val catalogAddonNameEnabledKey = booleanPreferencesKey("catalog_addon_name_enabled")
     private val catalogTypeSuffixEnabledKey = booleanPreferencesKey("catalog_type_suffix_enabled")
     private val classicFocusGradientEnabledKey = booleanPreferencesKey("classic_focus_gradient_enabled")
@@ -260,6 +261,11 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     val posterLabelsEnabled: Flow<Boolean> = profileFlow { prefs ->
         prefs[posterLabelsEnabledKey] ?: true
+    }
+
+    /** Release quality ("WEB-DL", "4K"…) fetched from cub.best for posters and the detail hero. */
+    val releaseQualityBadgeEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[releaseQualityBadgeEnabledKey] ?: true
     }
 
     val catalogAddonNameEnabled: Flow<Boolean> = profileFlow { prefs ->
@@ -549,6 +555,12 @@ class LayoutPreferenceDataStore @Inject constructor(
     suspend fun setPosterLabelsEnabled(enabled: Boolean) {
         store().edit { prefs ->
             prefs[posterLabelsEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setReleaseQualityBadgeEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[releaseQualityBadgeEnabledKey] = enabled
         }
     }
 

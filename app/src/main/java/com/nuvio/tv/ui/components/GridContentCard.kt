@@ -248,6 +248,16 @@ fun GridContentCard(
                     )
                 }
 
+                ReleaseQualityOverlay(
+                    itemId = item.id,
+                    apiType = item.apiType,
+                    isSeries = item.type == com.nuvio.tv.domain.model.ContentType.SERIES ||
+                        item.type == com.nuvio.tv.domain.model.ContentType.TV,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .zIndex(2f)
+                )
+
                 if (isWatched) {
                     WatchedMarker(
                         modifier = Modifier
