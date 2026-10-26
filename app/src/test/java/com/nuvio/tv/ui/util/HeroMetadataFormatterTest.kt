@@ -39,4 +39,19 @@ class HeroMetadataFormatterTest {
     fun `passes through text it cannot read as minutes`() {
         assertEquals("unknown", formatHeroRuntime("unknown"))
     }
+
+    @Test
+    fun `formats money compactly`() {
+        assertEquals("\$150M", formatHeroMoney(150_000_000L))
+        assertEquals("\$1.5B", formatHeroMoney(1_500_000_000L))
+        assertEquals("\$2B", formatHeroMoney(2_000_000_000L))
+        assertEquals("\$950", formatHeroMoney(950L))
+    }
+
+    /** TMDB answers 0 for a title whose budget/revenue it does not know. */
+    @Test
+    fun `returns null for a zero or negative amount`() {
+        assertNull(formatHeroMoney(0L))
+        assertNull(formatHeroMoney(-1L))
+    }
 }

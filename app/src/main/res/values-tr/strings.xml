@@ -254,6 +254,8 @@
     <string name="detail_comments_episode_picker_subtitle">Yorumlarını görmek istediğiniz bölümü seçin</string>
     <string name="detail_section_network">Kanal</string>
     <string name="detail_section_production">Yapım</string>
+    <string name="hero_meta_budget">Bütçe</string>
+    <string name="hero_meta_revenue">Hasılat</string>
     <string name="detail_comments_empty">Henüz Trakt incelemesi yok.</string>
     <string name="detail_comments_error">Trakt incelemeleri şu an yüklenemiyor.</string>
     <string name="detail_trailer_loading">Fragman yükleniyor...</string>

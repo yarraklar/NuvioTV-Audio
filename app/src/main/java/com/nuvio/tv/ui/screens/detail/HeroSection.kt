@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.painter.Painter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.nuvio.tv.ui.util.formatHeroMoney
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import java.util.Locale
@@ -615,10 +616,19 @@ private fun MetaInfoRow(
             formatYearRange(meta.releaseInfo)
         }
     }
+    val strBudget = stringResource(R.string.hero_meta_budget)
+    val strRevenue = stringResource(R.string.hero_meta_revenue)
+    val moneyTexts = remember(meta.budget, meta.revenue, strBudget, strRevenue) {
+        listOfNotNull(
+            meta.budget?.let { formatHeroMoney(it) }?.let { "$strBudget $it" },
+            meta.revenue?.let { formatHeroMoney(it) }?.let { "$strRevenue $it" }
+        )
+    }
     val imdbRating = if (hideImdbRating) null else meta.imdbRating
     val reserveImdbRatingHeight = meta.imdbRating != null
     val shouldShowImdbRating = imdbRating != null
     val shouldShowTmdbRating = tmdbRating != null
+    val hasRightOfYear = moneyTexts.isNotEmpty() || shouldShowImdbRating || shouldShowTmdbRating
     val tmdbModel = remember(context) {
         ImageRequest.Builder(context)
             .data(com.nuvio.tv.R.raw.mdblist_tmdb)
@@ -676,7 +686,7 @@ private fun MetaInfoRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (yearText != null || shouldShowImdbRating || shouldShowTmdbRating) {
+                if (yearText != null || hasRightOfYear) {
                     MetaInfoDivider()
                 }
             }
@@ -687,7 +697,20 @@ private fun MetaInfoRow(
                     style = MaterialTheme.typography.labelLarge,
                     color = NuvioTheme.extendedColors.textSecondary
                 )
-                if (shouldShowImdbRating || shouldShowTmdbRating) {
+                if (moneyTexts.isNotEmpty() || shouldShowImdbRating || shouldShowTmdbRating) {
+                    MetaInfoDivider()
+                }
+            }
+
+            // Budget/revenue from TMDB, right of the release date. Series never have them, and
+            // TMDB reports 0 for unknown figures, so the list is empty there and nothing renders.
+            moneyTexts.forEachIndexed { index, text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = NuvioTheme.extendedColors.textSecondary
+                )
+                if (index < moneyTexts.lastIndex || shouldShowImdbRating || shouldShowTmdbRating) {
                     MetaInfoDivider()
                 }
             }

@@ -819,6 +819,8 @@ class MetaDetailsViewModel @Inject constructor(
             imdbRating = enrichment.rating?.toFloat(),
             genres = enrichment.genres,
             runtime = enrichment.runtimeMinutes?.toString(),
+            budget = enrichment.budget?.takeIf { it > 0 },
+            revenue = enrichment.revenue?.takeIf { it > 0 },
             director = enrichment.director,
             writer = enrichment.writer,
             cast = enrichment.castMembers.map { it.name },
@@ -1517,7 +1519,10 @@ class MetaDetailsViewModel @Inject constructor(
                 status = enrichment.status ?: updated.status,
                 ageRating = enrichment.ageRating ?: updated.ageRating,
                 country = enrichment.countries?.joinToString(", ") ?: updated.country,
-                language = enrichment.language ?: updated.language
+                language = enrichment.language ?: updated.language,
+                // 0 means TMDB has no figure; keep the Meta field empty instead of showing "$0".
+                budget = enrichment.budget?.takeIf { it > 0 } ?: updated.budget,
+                revenue = enrichment.revenue?.takeIf { it > 0 } ?: updated.revenue
             )
         }
 

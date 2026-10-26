@@ -245,6 +245,8 @@
     <string name="detail_comments_episode_picker_subtitle">Pick an episode to view its Trakt reviews</string>
     <string name="detail_section_network">Network</string>
     <string name="detail_section_production">Production</string>
+    <string name="hero_meta_budget">Budget</string>
+    <string name="hero_meta_revenue">Box office</string>
     <string name="detail_comments_empty">No Trakt reviews available yet.</string>
     <string name="detail_comments_error">Couldn\'t load Trakt reviews right now.</string>
     <string name="detail_trailer_loading">Loading trailer...</string>

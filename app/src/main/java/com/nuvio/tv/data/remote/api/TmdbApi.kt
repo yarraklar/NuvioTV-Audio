@@ -339,6 +339,8 @@ data class TmdbDetailsResponse(
     @Json(name = "release_date") val releaseDate: String? = null,
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "runtime") val runtime: Int? = null,
+    @Json(name = "budget") val budget: Long? = null,
+    @Json(name = "revenue") val revenue: Long? = null,
     @Json(name = "episode_run_time") val episodeRunTime: List<Int>? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "production_companies") val productionCompanies: List<TmdbCompany>? = null,

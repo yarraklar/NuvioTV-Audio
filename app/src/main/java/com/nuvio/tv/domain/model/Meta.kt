@@ -19,6 +19,9 @@ data class Meta(
     val imdbRating: Float?,
     val genres: List<String>,
     val runtime: String?,
+    // Whole USD from TMDB; null when TMDB does not know (it answers 0, not null).
+    val budget: Long? = null,
+    val revenue: Long? = null,
     val director: List<String>,
     val writer: List<String> = emptyList(),
     val cast: List<String>,
