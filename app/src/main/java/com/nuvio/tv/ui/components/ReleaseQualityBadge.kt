@@ -18,7 +18,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -171,9 +170,19 @@ fun ReleaseQualityOverlay(
     modifier: Modifier = Modifier
 ) {
     val label = rememberReleaseQualityLabel(itemId, apiType, isSeries) ?: return
-    // The detail hero's pill exactly, so a poster badge and the detail badge are the same object.
-    ReleaseQualityMetaBadge(label = label, modifier = modifier, shadowOnArtwork = true)
+    // The same pill as the detail hero, but posters are rounded and run from black to white art,
+    // so it is inset a little and set on a scrim. The detail hero needs neither.
+    ReleaseQualityMetaBadge(
+        label = label,
+        modifier = modifier
+            .padding(RELEASE_QUALITY_OVERLAY_INSET)
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp)),
+        compact = true
+    )
 }
+
+/** Clears the card's rounded corner, which would otherwise clip the pill at BottomEnd. */
+private val RELEASE_QUALITY_OVERLAY_INSET = 6.dp
 
 /**
  * Detail-hero variant: drawn like the age/status badge in the row below it (bordered, rounded),
@@ -183,8 +192,8 @@ fun ReleaseQualityOverlay(
 internal fun ReleaseQualityMetaBadge(
     label: String,
     modifier: Modifier = Modifier,
-    /** Poster artwork varies from black to white; the detail hero's does not. */
-    shadowOnArtwork: Boolean = false
+    /** Over small poster artwork the detail-hero size is too heavy. */
+    compact: Boolean = false
 ) {
     val color = NuvioTheme.colors.TextPrimary
     Box(
@@ -193,18 +202,15 @@ internal fun ReleaseQualityMetaBadge(
                 border = BorderStroke(NuvioTheme.spacing.hairline, color.copy(alpha = 0.55f)),
                 shape = RoundedCornerShape(6.dp)
             )
-            .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs),
+            .padding(
+                horizontal = if (compact) NuvioTheme.spacing.xs else NuvioTheme.spacing.sm,
+                vertical = if (compact) 1.dp else NuvioTheme.spacing.xs
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = if (shadowOnArtwork) {
-                MaterialTheme.typography.labelMedium.copy(
-                    shadow = Shadow(color = Color.Black, blurRadius = 6f)
-                )
-            } else {
-                MaterialTheme.typography.labelMedium
-            },
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             color = color,
             maxLines = 1
         )
