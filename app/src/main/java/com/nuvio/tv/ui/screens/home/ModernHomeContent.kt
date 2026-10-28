@@ -699,7 +699,8 @@ fun ModernHomeContent(
                             backdrop = enrichedItem.backdropUrl,
                             imageUrl = activeCarouselItem?.heroPreview?.imageUrl,
                             frozenBackdropUrl = activeCarouselItem?.heroPreview?.frozenBackdropUrl,
-                            frozenLogoUrl = activeCarouselItem?.heroPreview?.frozenLogoUrl
+                            frozenLogoUrl = activeCarouselItem?.heroPreview?.frozenLogoUrl,
+                            itemId = enrichedItem.id
                         )
                     } else null
 

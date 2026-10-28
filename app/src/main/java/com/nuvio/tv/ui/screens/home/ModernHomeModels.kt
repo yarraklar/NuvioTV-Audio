@@ -63,7 +63,9 @@ data class HeroPreview(
      *  even after navigation away and back. */
     val frozenBackdropUrl: String? = null,
     /** Same idea for the logo URL. */
-    val frozenLogoUrl: String? = null
+    val frozenLogoUrl: String? = null,
+    /** Catalogue id, so the hero can ask for the same release quality the poster shows. */
+    val itemId: String = ""
 )
 
 @Immutable
@@ -346,6 +348,7 @@ internal fun buildContinueWatchingItem(
                 genres = item.genres.asStable(),
                 poster = item.progress.poster,
                 backdrop = item.progress.backdrop,
+                itemId = item.progress.contentId,
                 imageUrl = if (useLandscapePosters) {
                     item.progress.backdrop ?: item.progress.poster
                 } else {
@@ -374,6 +377,7 @@ internal fun buildContinueWatchingItem(
                 imdbText = item.info.imdbRating
                     ?.let { String.format("%.1f", it) },
                 genres = item.info.genres.asStable(),
+                itemId = item.info.contentId,
                 poster = item.info.poster,
                 backdrop = item.info.backdrop,
                 imageUrl = if (useLandscapePosters) {
@@ -498,7 +502,8 @@ internal fun buildCatalogItem(
             item.poster ?: item.backdropUrl
         },
         frozenBackdropUrl = frozenBackdrop,
-        frozenLogoUrl = frozenLogo
+        frozenLogoUrl = frozenLogo,
+        itemId = item.id
     )
 
     return ModernCarouselItem(

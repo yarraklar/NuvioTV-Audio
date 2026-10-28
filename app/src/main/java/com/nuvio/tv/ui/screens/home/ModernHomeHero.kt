@@ -61,6 +61,8 @@ import coil3.request.transitionFactory
 import com.nuvio.tv.R
 import kotlinx.coroutines.delay
 import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
+import com.nuvio.tv.ui.components.ReleaseQualityMetaBadge
+import com.nuvio.tv.ui.components.rememberReleaseQualityLabel
 import com.nuvio.tv.ui.components.TrailerPlayer
 import androidx.compose.ui.res.stringResource
 
@@ -463,6 +465,18 @@ private fun HeroTitleContent(
         val showImdbInPrimaryWithHighlight = showImdbRatings && reserveImdbInPrimaryWithHighlight
         val showImdbInSecondary = showImdbRatings && reserveImdbInSecondary
 
+        // Same cub.best badge the posters and the detail hero show, drawn in the row that
+        // carries the IMDb rating so it sits next to it wherever that rating ended up.
+        val releaseQualityLabel = rememberReleaseQualityLabel(
+            itemId = preview.itemId,
+            apiType = if (preview.isSeries) "series" else "movie",
+            isSeries = preview.isSeries
+        )
+        // Next to the rating only when the rating is actually drawn, otherwise next to the
+        // age/status row instead of into the slot reserved for a hidden rating.
+        val releaseQualityInPrimary = showImdbInPrimaryWithHighlight
+        val releaseQualityInSecondary = if (releaseQualityInPrimary) null else releaseQualityLabel
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -538,11 +552,14 @@ private fun HeroTitleContent(
                             visible = showImdbInPrimaryWithHighlight
                         )
                     }
+                    if (releaseQualityInPrimary) {
+                        releaseQualityLabel?.let { ReleaseQualityMetaBadge(it) }
+                    }
                 }
             }
         }
 
-        if (secondaryHighlightText != null || ageRatingBadge != null || reserveImdbInSecondary || statusBadge != null || secondaryDetails.isNotEmpty()) {
+        if (secondaryHighlightText != null || ageRatingBadge != null || reserveImdbInSecondary || statusBadge != null || secondaryDetails.isNotEmpty() || releaseQualityInSecondary != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -605,6 +622,7 @@ private fun HeroTitleContent(
                         visible = showImdbInSecondary
                     )
                 }
+                releaseQualityInSecondary?.let { ReleaseQualityMetaBadge(it) }
                 if (reserveImdbInSecondary && secondaryDetails.isNotEmpty()) {
                     HeroMetaDivider(
                         scale = metaScale,

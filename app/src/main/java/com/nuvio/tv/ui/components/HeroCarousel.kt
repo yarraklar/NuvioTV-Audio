@@ -66,6 +66,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.colorSpace
 import coil3.request.crossfade
+import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.formatHeroRuntime
@@ -266,6 +267,13 @@ private fun HeroCarouselSlide(
             ?.takeIf { showImdbRatings }
             ?.let { String.format("%.1f", it) }
     }
+    val isSeries = item.type == ContentType.SERIES || item.type == ContentType.TV
+    // The same cub.best badge the posters show, beside the IMDb rating.
+    val releaseQualityLabel = rememberReleaseQualityLabel(
+        itemId = item.id,
+        apiType = item.apiType,
+        isSeries = isSeries
+    )
 
     Box(
         modifier = Modifier
@@ -309,7 +317,7 @@ private fun HeroCarouselSlide(
                 )
             }
 
-            if (leadingMetaText.isNotBlank() || trailingMetadata.isNotEmpty() || ratingText != null) {
+            if (leadingMetaText.isNotBlank() || trailingMetadata.isNotEmpty() || ratingText != null || releaseQualityLabel != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
@@ -365,6 +373,10 @@ private fun HeroCarouselSlide(
                                 }
                             }
                         }
+                    }
+                    releaseQualityLabel?.let { label ->
+                        if (leadingMetaText.isNotBlank() || hasTrailingMeta) HeroCarouselMetaDivider()
+                        ReleaseQualityMetaBadge(label)
                     }
                 }
             }
