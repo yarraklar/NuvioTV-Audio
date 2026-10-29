@@ -21,12 +21,15 @@ import androidx.tv.material3.Text
 
 private val BadgeShape = RoundedCornerShape(8.dp)
 
+/** Solid dark fill: no video shows through, so the outline and text stay legible. */
+private val BadgeFill = Color(0xFF12161B)
+
 /** Wide, low badge with a thin white outline for the speed the remote is holding. */
 @Composable
 internal fun HoldSpeedIndicator(speed: Float, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .background(color = Color.Black.copy(alpha = 0.30f), shape = BadgeShape)
+            .background(color = BadgeFill, shape = BadgeShape)
             .border(width = 2.dp, color = Color.White, shape = BadgeShape)
             .height(38.dp)
             // 92dp holds "2x"; the box only widens for values like "1.25x".
