@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 
-private val BadgeShape = RoundedCornerShape(8.dp)
+private val BadgeShape = RoundedCornerShape(7.dp)
 
 /** Solid dark fill: no video shows through, so the outline and text stay legible. */
 private val BadgeFill = Color(0xFF12161B)
@@ -31,16 +31,16 @@ internal fun HoldSpeedIndicator(speed: Float, modifier: Modifier = Modifier) {
         modifier = modifier
             .background(color = BadgeFill, shape = BadgeShape)
             .border(width = 2.dp, color = Color.White, shape = BadgeShape)
-            .height(38.dp)
-            // 92dp holds "2x"; the box only widens for values like "1.25x".
-            .widthIn(min = 92.dp)
-            .padding(horizontal = 12.dp),
+            .height(32.dp)
+            // 76dp holds "2x"; the box only widens for values like "1.25x".
+            .widthIn(min = 76.dp)
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = formatHoldSpeed(speed),
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 19.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             ),
             color = Color.White

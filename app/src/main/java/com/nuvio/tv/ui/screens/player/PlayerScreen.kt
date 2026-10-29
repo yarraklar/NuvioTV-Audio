@@ -1425,7 +1425,7 @@ fun PlayerScreen(
             exit = fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 96.dp)
+                .padding(top = 56.dp)
                 .zIndex(2.3f)
         ) {
             HoldSpeedIndicator(speed = uiState.holdToSpeedBoost)
