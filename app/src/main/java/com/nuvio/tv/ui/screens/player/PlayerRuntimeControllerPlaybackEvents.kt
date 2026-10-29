@@ -1397,8 +1397,10 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                     showSubtitleDelayOverlay = false
                 )
             }
-            contentId?.takeIf { it.isNotBlank() }?.let { id ->
-                scope.launch { trackPreferenceDataStore.savePlaybackSpeed(id, event.speed) }
+            if (event.persist) {
+                contentId?.takeIf { it.isNotBlank() }?.let { id ->
+                    scope.launch { trackPreferenceDataStore.savePlaybackSpeed(id, event.speed) }
+                }
             }
         }
         PlayerEvent.OnToggleControls -> {

@@ -6,6 +6,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.theme.NuvioMotion
+import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.accentBrush
@@ -173,6 +174,25 @@ fun PlayerScreen(
     val postPlayRecommendationFocusRequester = remember { FocusRequester() }
     val postPlayRecommendationPlayerWindowFocusRequester = remember { FocusRequester() }
     var skipButtonActuallyVisible by remember { mutableStateOf(false) }
+    // Hold-to-2x: OK held on the remote borrows the key while playback runs and
+    // nothing else owns focus. Restores the user's own speed on release.
+    val holdSpeedTracker = rememberLongPressKeyTracker()
+    val heldSpeedBoost = remember { mutableStateOf(false) }
+    val heldSpeedBeforeBoost = remember { mutableStateOf(1f) }
+    val startHoldSpeed: () -> Unit = {
+        if (!heldSpeedBoost.value) {
+            heldSpeedBeforeBoost.value = uiState.playbackSpeed
+            heldSpeedBoost.value = true
+            // The boost is transient; it must not become the saved speed for this title.
+            viewModel.onEvent(PlayerEvent.OnSetPlaybackSpeed(HOLD_SPEED_BOOST, persist = false))
+        }
+    }
+    val endHoldSpeed: () -> Unit = {
+        if (heldSpeedBoost.value) {
+            heldSpeedBoost.value = false
+            viewModel.onEvent(PlayerEvent.OnSetPlaybackSpeed(heldSpeedBeforeBoost.value))
+        }
+    }
     var restoreStreamInfoFocus by remember { mutableStateOf(false) }
     val nextEpisodeFocusRequester = remember { FocusRequester() }
     var subtitleDelayFocusTarget by remember { mutableStateOf(SubtitleDelayFocusTarget.SLIDER) }
@@ -377,6 +397,8 @@ fun PlayerScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
+                    // The key-up can be lost when the player goes to background.
+                    endHoldSpeed()
                     viewModel.pauseForLifecycle()
                 }
                 Lifecycle.Event.ON_RESUME -> {
@@ -390,6 +412,8 @@ fun PlayerScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            // Leaving the player mid-hold must not persist the boost speed.
+            endHoldSpeed()
         }
     }
 
@@ -553,6 +577,63 @@ fun PlayerScreen(
                             true
                         }
                         else -> true
+                    }
+                }
+
+                val holdEligible = isHoldSpeedEligible(
+                    showControls = uiState.showControls,
+                    isPlaying = uiState.isPlaying,
+                    skipButtonVisible = skipButtonActuallyVisible,
+                    overlayBlocksInput = uiState.showPauseOverlay ||
+                        uiState.showEpisodesPanel || uiState.showSourcesPanel ||
+                        uiState.showAudioOverlay || uiState.showSubtitleOverlay ||
+                        uiState.showSubtitleStylePanel || uiState.showSubtitleTimingDialog ||
+                        uiState.showSpeedDialog || uiState.showMoreDialog ||
+                        uiState.showStreamInfoOverlay || uiState.showSubtitleDelayOverlay ||
+                        shouldConfirmNextEpisodeOnEnd ||
+                        uiState.postPlayMode is PostPlayMode.StillWatching ||
+                        postPlayRecommendationState.isVisible,
+                    isLive = viewModel.playbackTimeline.value.isLive,
+                    hasError = uiState.error != null,
+                    playbackEnded = uiState.playbackEnded
+                )
+                // Hold-to-2x owns OK while controls are hidden. The tap is resolved on key-up
+                // so a long press never pauses first; eligibility can flip mid-hold (a skip
+                // button may appear), so releasing always restores even outside the gate.
+                val nativeEvent = keyEvent.nativeKeyEvent
+                if (isConfirmKey(nativeEvent.keyCode)) {
+                    if (heldSpeedBoost.value) {
+                        // Keep swallowing the held key even if the gate flipped mid-hold
+                        // (e.g. a skip button appeared), otherwise the repeat would pause.
+                        when (nativeEvent.action) {
+                            KeyEvent.ACTION_DOWN -> return@onPreviewKeyEvent true
+                            KeyEvent.ACTION_UP -> {
+                                endHoldSpeed()
+                                return@onPreviewKeyEvent true
+                            }
+                        }
+                    }
+                    if (holdEligible) {
+                        when (nativeEvent.action) {
+                            KeyEvent.ACTION_DOWN -> {
+                                holdSpeedTracker.handle(nativeEvent, ::isConfirmKey) { startHoldSpeed() }
+                                return@onPreviewKeyEvent true
+                            }
+                            KeyEvent.ACTION_UP -> {
+                                // A remote that repeats fires the long press on key-down. One
+                                // that does not reports it only here, and a hold must not turn
+                                // into a pause, so that release is recognised but not boosted.
+                                var longRelease = false
+                                holdSpeedTracker.handle(nativeEvent, ::isConfirmKey) {
+                                    longRelease = true
+                                }
+                                if (!heldSpeedBoost.value && !longRelease) {
+                                    viewModel.onEvent(PlayerEvent.OnPlayPause)
+                                }
+                                endHoldSpeed()
+                                return@onPreviewKeyEvent true
+                            }
+                        }
                     }
                 }
 
@@ -1332,6 +1413,19 @@ fun PlayerScreen(
                 onBack = { exitPlayer() },
                 skipButtonVisible = skipButtonActuallyVisible
             )
+        }
+
+        // Hold-to-2x badge, shown only while the remote is held
+        AnimatedVisibility(
+            visible = heldSpeedBoost.value,
+            enter = fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
+            exit = fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 176.dp)
+                .zIndex(2.3f)
+        ) {
+            HoldSpeedIndicator(speed = HOLD_SPEED_BOOST)
         }
 
         // Aspect ratio indicator (floating pill)
