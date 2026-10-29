@@ -498,6 +498,12 @@ class PlayerRuntimeController(
     internal var seekBufferingUiDeferred: Boolean = false
     internal val seekBufferingUiDelayMs = 1000L
 
+    // Speed crossing 1x rebuilds the audio path and makes media3 enter buffering while the
+    // video keeps playing. Hide the spinner briefly; a real network stall outlives the window.
+    internal var suppressBufferingUiForSpeedSwitch: Boolean = false
+    internal var speedSwitchBufferingUiJob: Job? = null
+    internal val SPEED_SWITCH_BUFFERING_UI_MS = 1500L
+
     internal var lastVodTelemetryRefreshTimeMs: Long = 0L
     internal var cachedVodCacheLogState: String = "vod=warming"
     internal var bufferLogsEnabled: Boolean = false

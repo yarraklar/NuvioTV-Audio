@@ -126,8 +126,35 @@ internal class PlaybackSpeedAwareAudioSink(
         return playbackSpeed != 1f
     }
 
+    /**
+     * Whether the sink would actually have used passthrough for [format]. When the display/AVR
+     * does not advertise the encoding, the track is decoded to PCM anyway and a speed change
+     * needs no capability report at all - reporting one only makes media3 rebuild the audio
+     * renderer and enter buffering.
+     */
+    private fun wouldPassthrough(format: Format?): Boolean {
+        if (format == null) return false
+        // getFormatSupport dispatches back into this class, and our override answers
+        // "unsupported" for any non-1x speed. Answer as if the speed were neutral so the
+        // question really reaches the platform capabilities.
+        val savedSpeed = playbackSpeed
+        playbackSpeed = 1f
+        return try {
+            runCatching { super.supportsFormat(format) }.getOrDefault(false)
+        } finally {
+            playbackSpeed = savedSpeed
+        }
+    }
+
     private fun markPcmFallbackIfNeeded(format: Format?, speed: Float): Boolean {
         if (format == null || !isEncodedPassthroughCandidate(format)) {
+            return false
+        }
+        // Going back to 1x keeps the latch logic below untouched; only entering non-1x can
+        // switch the decode path, and only if the platform actually had passthrough.
+        if (speed != 1f && !forcePcmForCurrentSession && !bluetoothForcePcm &&
+            !wouldPassthrough(format)) {
+            // The track was already decoded to PCM, so the audio path does not change.
             return false
         }
         if (bluetoothForcePcm) {

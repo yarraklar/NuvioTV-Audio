@@ -1134,6 +1134,17 @@ internal fun PlayerRuntimeController.schedulePauseOverlay() {
     }
 }
 
+internal fun PlayerRuntimeController.suppressSpeedSwitchBufferingUi() {
+    suppressBufferingUiForSpeedSwitch = true
+    speedSwitchBufferingUiJob?.cancel()
+    speedSwitchBufferingUiJob = scope.launch {
+        delay(SPEED_SWITCH_BUFFERING_UI_MS)
+        suppressBufferingUiForSpeedSwitch = false
+        // A stall that outlived the window is a real one; let the spinner through.
+        if (_uiState.value.isBuffering) _uiState.update { it.copy(isBuffering = true) }
+    }
+}
+
 internal fun PlayerRuntimeController.cancelPauseOverlay() {
     pauseOverlayJob?.cancel()
     pauseOverlayJob = null
@@ -1382,13 +1393,17 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             if (isUsingMpvEngine()) {
                 setPlaybackSpeedInternal(event.speed)
             } else {
+                // The sink reports the PCM/passthrough change itself through
+                // onAudioCapabilitiesChanged(), so no track-selection kick is needed here.
                 _exoPlayer?.let { player ->
                     player.setPlaybackSpeed(event.speed)
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .build()
                 }
             }
+            // Crossing 1x switches the audio path between passthrough and PCM, which makes
+            // media3 rebuild the audio renderer and enter buffering. Video keeps playing, so
+            // the spinner is just noise for that moment; a network stall still shows.
+            val crossesUnity = (_uiState.value.playbackSpeed == 1f) != (event.speed == 1f)
+            if (crossesUnity) suppressSpeedSwitchBufferingUi()
             _uiState.update {
                 it.copy(
                     playbackSpeed = event.speed,
