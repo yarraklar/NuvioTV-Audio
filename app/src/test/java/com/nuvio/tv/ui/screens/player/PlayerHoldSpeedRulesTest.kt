@@ -8,6 +8,7 @@ import org.junit.Test
 class PlayerHoldSpeedRulesTest {
 
     private fun eligible(
+        enabled: Boolean = true,
         showControls: Boolean = false,
         isPlaying: Boolean = true,
         skipButtonVisible: Boolean = false,
@@ -16,6 +17,7 @@ class PlayerHoldSpeedRulesTest {
         hasError: Boolean = false,
         playbackEnded: Boolean = false,
     ) = isHoldSpeedEligible(
+        enabled = enabled,
         showControls = showControls,
         isPlaying = isPlaying,
         skipButtonVisible = skipButtonVisible,
@@ -28,6 +30,11 @@ class PlayerHoldSpeedRulesTest {
     @Test
     fun `holding OK boosts while controls are hidden and playback runs`() {
         assertTrue(eligible())
+    }
+
+    @Test
+    fun `disabled by the setting`() {
+        assertFalse(eligible(enabled = false))
     }
 
     @Test
@@ -58,7 +65,15 @@ class PlayerHoldSpeedRulesTest {
     @Test
     fun `hold badge drops the trailing zero`() {
         assertEquals("2x", formatHoldSpeed(2f))
+        assertEquals("3x", formatHoldSpeed(3f))
         assertEquals("1.5x", formatHoldSpeed(1.5f))
+        assertEquals("1.25x", formatHoldSpeed(1.25f))
+    }
+
+    @Test
+    fun `only whole multiples lose the decimal`() {
+        assertEquals("2.5x", formatHoldSpeed(2.5f))
+        assertEquals("1.75x", formatHoldSpeed(1.75f))
     }
 
     @Test

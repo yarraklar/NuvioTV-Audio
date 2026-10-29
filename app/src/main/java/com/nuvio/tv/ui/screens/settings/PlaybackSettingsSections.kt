@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
@@ -40,6 +41,9 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
+import com.nuvio.tv.ui.screens.player.HOLD_SPEED_DEFAULT
+import com.nuvio.tv.ui.screens.player.HOLD_SPEED_OPTIONS
+import com.nuvio.tv.ui.screens.player.formatHoldSpeed
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -147,6 +151,8 @@ internal fun PlaybackSettingsSections(
     onSetLoadingOverlayEnabled: (Boolean) -> Unit,
     onSetPauseOverlayEnabled: (Boolean) -> Unit,
     onSetOsdClockEnabled: (Boolean) -> Unit,
+    onSetHoldToSpeedEnabled: (Boolean) -> Unit,
+    onShowHoldToSpeedDialog: () -> Unit,
     onSetSkipIntroEnabled: (Boolean) -> Unit,
     onSetParentalGuideEnabled: (Boolean) -> Unit,
     onSetAutoSkipSegmentTypeEnabled: (AutoSkipSegmentType, Boolean) -> Unit,
@@ -376,6 +382,34 @@ internal fun PlaybackSettingsSections(
                     onFocused = { focusedSection = PlaybackSection.GENERAL },
                     enabled = !generalUi.isExternalPlayer
                 )
+            }
+
+            item(key = "general_hold_to_speed") {
+                ToggleSettingsItem(
+                    icon = Icons.Default.Speed,
+                    title = stringResource(R.string.playback_hold_speed),
+                    subtitle = stringResource(R.string.playback_hold_speed_sub),
+                    isChecked = playerSettings.holdToSpeedEnabled,
+                    onCheckedChange = onSetHoldToSpeedEnabled,
+                    onFocused = { focusedSection = PlaybackSection.GENERAL },
+                    enabled = !generalUi.isExternalPlayer
+                )
+            }
+
+            if (playerSettings.holdToSpeedEnabled) {
+                item(key = "general_hold_to_speed_value") {
+                    NavigationSettingsItem(
+                        icon = Icons.Default.FastForward,
+                        title = stringResource(R.string.playback_hold_speed_value),
+                        subtitle = stringResource(
+                            R.string.playback_hold_speed_value_sub,
+                            formatHoldSpeed(playerSettings.holdToSpeedBoost)
+                        ),
+                        onClick = onShowHoldToSpeedDialog,
+                        onFocused = { focusedSection = PlaybackSection.GENERAL },
+                        enabled = !generalUi.isExternalPlayer
+                    )
+                }
             }
 
             item(key = "general_skip_intro") {
@@ -1035,6 +1069,7 @@ internal fun PlaybackSettingsDialogsHost(
     showStreamRegexDialog: Boolean,
     showNextEpisodeThresholdModeDialog: Boolean,
     showReuseLastLinkCacheDialog: Boolean,
+    showHoldToSpeedDialog: Boolean,
     onSetPlayerPreference: (PlayerPreference) -> Unit,
     onDismissPlayerPreferenceDialog: () -> Unit,
     onSetInternalPlayerEngine: (InternalPlayerEngine) -> Unit,
@@ -1057,6 +1092,8 @@ internal fun PlaybackSettingsDialogsHost(
     onSetStreamAutoPlaySelectedAddons: (Set<String>) -> Unit,
     onSetStreamAutoPlaySelectedPlugins: (Set<String>) -> Unit,
     onSetReuseLastLinkCacheHours: (Int) -> Unit,
+    onSetHoldToSpeedBoost: (Float) -> Unit,
+    onDismissHoldToSpeedDialog: () -> Unit,
     onDismissLanguageDialog: () -> Unit,
     onDismissSecondaryLanguageDialog: () -> Unit,
     onDismissTextColorDialog: () -> Unit,
@@ -1084,6 +1121,33 @@ internal fun PlaybackSettingsDialogsHost(
                 onDismissPlayerPreferenceDialog()
             },
             onDismiss = onDismissPlayerPreferenceDialog
+        )
+    }
+
+    if (showHoldToSpeedDialog) {
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.playback_hold_speed_value),
+            subtitle = stringResource(R.string.playback_hold_speed_value_dialog_sub),
+            options = HOLD_SPEED_OPTIONS.map { speed ->
+                val isDefault = speed == HOLD_SPEED_DEFAULT
+                SettingsPickerOption(
+                    value = speed,
+                    title = formatHoldSpeed(speed),
+                    description = if (isDefault) {
+                        stringResource(R.string.playback_hold_speed_default)
+                    } else {
+                        null
+                    }
+                )
+            },
+            selectedValue = playerSettings.holdToSpeedBoost,
+            onOptionSelected = { speed ->
+                onSetHoldToSpeedBoost(speed)
+                onDismissHoldToSpeedDialog()
+            },
+            onDismiss = onDismissHoldToSpeedDialog,
+            width = 380.dp,
+            maxHeight = 320.dp
         )
     }
 

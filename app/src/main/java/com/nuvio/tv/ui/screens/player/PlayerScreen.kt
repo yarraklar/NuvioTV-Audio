@@ -174,7 +174,7 @@ fun PlayerScreen(
     val postPlayRecommendationFocusRequester = remember { FocusRequester() }
     val postPlayRecommendationPlayerWindowFocusRequester = remember { FocusRequester() }
     var skipButtonActuallyVisible by remember { mutableStateOf(false) }
-    // Hold-to-2x: OK held on the remote borrows the key while playback runs and
+    // Hold-to-speed: OK held on the remote borrows the key while playback runs and
     // nothing else owns focus. Restores the user's own speed on release.
     val holdSpeedTracker = rememberLongPressKeyTracker()
     val heldSpeedBoost = remember { mutableStateOf(false) }
@@ -184,7 +184,9 @@ fun PlayerScreen(
             heldSpeedBeforeBoost.value = uiState.playbackSpeed
             heldSpeedBoost.value = true
             // The boost is transient; it must not become the saved speed for this title.
-            viewModel.onEvent(PlayerEvent.OnSetPlaybackSpeed(HOLD_SPEED_BOOST, persist = false))
+            viewModel.onEvent(
+                PlayerEvent.OnSetPlaybackSpeed(uiState.holdToSpeedBoost, persist = false)
+            )
         }
     }
     val endHoldSpeed: () -> Unit = {
@@ -581,6 +583,7 @@ fun PlayerScreen(
                 }
 
                 val holdEligible = isHoldSpeedEligible(
+                    enabled = uiState.holdToSpeedEnabled,
                     showControls = uiState.showControls,
                     isPlaying = uiState.isPlaying,
                     skipButtonVisible = skipButtonActuallyVisible,
@@ -1415,17 +1418,17 @@ fun PlayerScreen(
             )
         }
 
-        // Hold-to-2x badge, shown only while the remote is held
+        // Hold-to-speed badge, shown only while the remote is held
         AnimatedVisibility(
             visible = heldSpeedBoost.value,
             enter = fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
             exit = fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 176.dp)
+                .padding(top = 96.dp)
                 .zIndex(2.3f)
         ) {
-            HoldSpeedIndicator(speed = HOLD_SPEED_BOOST)
+            HoldSpeedIndicator(speed = uiState.holdToSpeedBoost)
         }
 
         // Aspect ratio indicator (floating pill)

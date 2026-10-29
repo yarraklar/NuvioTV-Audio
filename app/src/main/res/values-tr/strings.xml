@@ -722,6 +722,12 @@
     <string name="playback_pause_overlay_sub">Duraklatıldığında 5 saniye sonra detaylar ekranını göster.</string>
     <string name="playback_show_clock_sub">Kontroller görünürken mevcut saati ve bitiş saatini göster.</string>
     <string name="playback_osd_clock">Ekran Saati (OSD)</string>
+    <string name="playback_hold_speed">Hızlı Oynatmak İçin OK&#8217;a Basılı Tut</string>
+    <string name="playback_hold_speed_sub">İzlerken OK tuşunu basılı tutmak oynatmayı geçici olarak hızlandırır, bırakınca normale döner.</string>
+    <string name="playback_hold_speed_value">Basılı Tutma Hızı</string>
+    <string name="playback_hold_speed_value_sub">Tuş basılıyken %1$s</string>
+    <string name="playback_hold_speed_value_dialog_sub">OK tuşu basılıyken oynatma hızı</string>
+    <string name="playback_hold_speed_default">Varsayılan</string>
     <string name="playback_skip_intro">İntroyu Atla</string>
     <string name="playback_skip_intro_sub">İntro ve özetleri algılamak için introdb.app kullan.</string>
     <string name="playback_parental_guide">İçerik Uyarıları</string>

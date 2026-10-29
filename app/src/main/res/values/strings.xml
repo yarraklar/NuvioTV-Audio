@@ -714,6 +714,12 @@
     <string name="playback_pause_overlay_sub">Show details overlay after 5 seconds while paused.</string>
     <string name="playback_show_clock_sub">Show current time and end time while controls are visible.</string>
     <string name="playback_osd_clock">OSD Clock</string>
+    <string name="playback_hold_speed">Hold OK for Faster Playback</string>
+    <string name="playback_hold_speed_sub">Holding the OK button while watching temporarily speeds up playback and returns to normal on release.</string>
+    <string name="playback_hold_speed_value">Hold Speed</string>
+    <string name="playback_hold_speed_value_sub">%1$s while the button is held</string>
+    <string name="playback_hold_speed_value_dialog_sub">Playback speed while the OK button is held</string>
+    <string name="playback_hold_speed_default">Default</string>
     <string name="playback_skip_intro">Skip Intro</string>
     <string name="playback_skip_intro_sub">Use introdb.app to detect intros and recaps.</string>
     <string name="playback_parental_guide">Content Warnings</string>

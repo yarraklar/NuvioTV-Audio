@@ -162,6 +162,14 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setOsdClockEnabled(enabled)
     }
 
+    suspend fun setHoldToSpeedEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setHoldToSpeedEnabled(enabled)
+    }
+
+    suspend fun setHoldToSpeedBoost(speed: Float) {
+        playerSettingsDataStore.setHoldToSpeedBoost(speed)
+    }
+
     suspend fun setSkipIntroEnabled(enabled: Boolean) {
         playerSettingsDataStore.setSkipIntroEnabled(enabled)
     }
