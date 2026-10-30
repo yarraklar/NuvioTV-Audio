@@ -349,6 +349,7 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
                     osdClockEnabled = settings.osdClockEnabled,
                     holdToSpeedEnabled = settings.holdToSpeedEnabled,
                     holdToSpeedBoost = settings.holdToSpeedBoost,
+                    holdToSpeedKeyCode = settings.holdToSpeedKeyCode,
                     internalPlayerEngine = resolvedInternalPlayerEngine,
                     frameRateMatchingMode = settings.frameRateMatchingMode,
                     tunnelingEnabled = settings.effectiveTunnelingEnabled &&

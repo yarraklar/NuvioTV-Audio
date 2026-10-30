@@ -600,11 +600,13 @@ fun PlayerScreen(
                     hasError = uiState.error != null,
                     playbackEnded = uiState.playbackEnded
                 )
-                // Hold-to-2x owns OK while controls are hidden. The tap is resolved on key-up
-                // so a long press never pauses first; eligibility can flip mid-hold (a skip
-                // button may appear), so releasing always restores even outside the gate.
+                // Hold-to-speed owns the assigned key while controls are hidden. The tap is
+                // resolved on key-up so a long press never pauses first; eligibility can flip
+                // mid-hold (a skip button may appear), so releasing always restores.
                 val nativeEvent = keyEvent.nativeKeyEvent
-                if (isConfirmKey(nativeEvent.keyCode)) {
+                val assignedKey = uiState.holdToSpeedKeyCode
+                val isAssignedOkKey = assignedKey == HOLD_KEY_DEFAULT
+                if (isHoldSpeedKey(nativeEvent.keyCode, assignedKey)) {
                     if (heldSpeedBoost.value) {
                         // Keep swallowing the held key even if the gate flipped mid-hold
                         // (e.g. a skip button appeared), otherwise the repeat would pause.
@@ -630,7 +632,9 @@ fun PlayerScreen(
                                 holdSpeedTracker.handle(nativeEvent, ::isConfirmKey) {
                                     longRelease = true
                                 }
-                                if (!heldSpeedBoost.value && !longRelease) {
+                                // Only the confirm key doubles as play/pause; a dedicated
+                                // hold key must not toggle playback when tapped.
+                                if (isAssignedOkKey && !heldSpeedBoost.value && !longRelease) {
                                     viewModel.onEvent(PlayerEvent.OnPlayPause)
                                 }
                                 endHoldSpeed()

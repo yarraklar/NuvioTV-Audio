@@ -147,6 +147,7 @@ fun PlaybackSettingsContent(
     var showInternalPlayerEngineDialog by remember { mutableStateOf(false) }
     var showP2pConsentDialog by remember { mutableStateOf(false) }
     var showHoldToSpeedDialog by remember { mutableStateOf(false) }
+    var showHoldToSpeedKeyDialog by remember { mutableStateOf(false) }
 
     fun dismissAllDialogs() {
         showLanguageDialog = false
@@ -171,6 +172,7 @@ fun PlaybackSettingsContent(
         showInternalPlayerEngineDialog = false
         showP2pConsentDialog = false
         showHoldToSpeedDialog = false
+        showHoldToSpeedKeyDialog = false
     }
 
     fun openDialog(setter: () -> Unit) {
@@ -276,6 +278,7 @@ fun PlaybackSettingsContent(
                     coroutineScope.launch { viewModel.setHoldToSpeedEnabled(enabled) }
                 },
                 onShowHoldToSpeedDialog = { openDialog { showHoldToSpeedDialog = true } },
+                onShowHoldToSpeedKeyDialog = { openDialog { showHoldToSpeedKeyDialog = true } },
                 onSetSkipIntroEnabled = { enabled -> coroutineScope.launch { viewModel.setSkipIntroEnabled(enabled) } },
                 onSetParentalGuideEnabled = { enabled -> coroutineScope.launch { viewModel.setParentalGuideEnabled(enabled) } },
                 onSetAutoSkipSegmentTypeEnabled = { segmentType, enabled ->
@@ -539,6 +542,7 @@ fun PlaybackSettingsContent(
         showNextEpisodeThresholdModeDialog = showNextEpisodeThresholdModeDialog,
         showReuseLastLinkCacheDialog = showReuseLastLinkCacheDialog,
         showHoldToSpeedDialog = showHoldToSpeedDialog,
+        showHoldToSpeedKeyDialog = showHoldToSpeedKeyDialog,
         onSetPlayerPreference = { preference ->
             coroutineScope.launch { viewModel.setPlayerPreference(preference) }
         },
@@ -604,6 +608,9 @@ fun PlaybackSettingsContent(
         onSetHoldToSpeedBoost = { speed ->
             coroutineScope.launch { viewModel.setHoldToSpeedBoost(speed) }
         },
+        onSetHoldToSpeedKeyCode = { keyCode ->
+            coroutineScope.launch { viewModel.setHoldToSpeedKeyCode(keyCode) }
+        },
         onDismissLanguageDialog = ::dismissAllDialogs,
         onDismissSecondaryLanguageDialog = ::dismissAllDialogs,
         onDismissTextColorDialog = ::dismissAllDialogs,
@@ -622,7 +629,8 @@ fun PlaybackSettingsContent(
         onDismissStreamAutoPlayPluginSelectionDialog = ::dismissAllDialogs,
         onDismissNextEpisodeThresholdModeDialog = ::dismissAllDialogs,
         onDismissReuseLastLinkCacheDialog = ::dismissAllDialogs,
-        onDismissHoldToSpeedDialog = ::dismissAllDialogs
+        onDismissHoldToSpeedDialog = ::dismissAllDialogs,
+        onDismissHoldToSpeedKeyDialog = ::dismissAllDialogs
     )
 
     if (showP2pConsentDialog) {

@@ -728,6 +728,10 @@
     <string name="playback_hold_speed_value_sub">Tuş basılıyken %1$s</string>
     <string name="playback_hold_speed_value_dialog_sub">OK tuşu basılıyken oynatma hızı</string>
     <string name="playback_hold_speed_default">Varsayılan</string>
+    <string name="playback_hold_speed_key">Basılı Tutma Tuşu</string>
+    <string name="playback_hold_speed_key_dialog_sub">Basılı tutmak istediğin kumanda tuşuna bas. İptal için geri.</string>
+    <string name="playback_hold_speed_key_press">Bir tuşa bas…</string>
+    <string name="playback_hold_speed_key_current">Şu an atanmış: %1$s</string>
     <string name="playback_skip_intro">İntroyu Atla</string>
     <string name="playback_skip_intro_sub">İntro ve özetleri algılamak için introdb.app kullan.</string>
     <string name="playback_parental_guide">İçerik Uyarıları</string>

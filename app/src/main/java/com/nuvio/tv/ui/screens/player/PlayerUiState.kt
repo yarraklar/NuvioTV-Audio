@@ -91,6 +91,7 @@ data class PlayerUiState(
     val osdClockEnabled: Boolean = true,
     val holdToSpeedEnabled: Boolean = true,
     val holdToSpeedBoost: Float = 2f,
+    val holdToSpeedKeyCode: Int = android.view.KeyEvent.KEYCODE_DPAD_CENTER,
     val playerStatsHudEnabled: Boolean = false,
     val playerStatsHudButtonAvailable: Boolean = false,
     val showPauseOverlay: Boolean = false,

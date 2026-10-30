@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.Warning
 import com.nuvio.tv.ui.screens.player.HOLD_SPEED_DEFAULT
 import com.nuvio.tv.ui.screens.player.HOLD_SPEED_OPTIONS
 import com.nuvio.tv.ui.screens.player.formatHoldSpeed
+import com.nuvio.tv.ui.screens.player.keyCodeLabel
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -153,6 +155,7 @@ internal fun PlaybackSettingsSections(
     onSetOsdClockEnabled: (Boolean) -> Unit,
     onSetHoldToSpeedEnabled: (Boolean) -> Unit,
     onShowHoldToSpeedDialog: () -> Unit,
+    onShowHoldToSpeedKeyDialog: () -> Unit,
     onSetSkipIntroEnabled: (Boolean) -> Unit,
     onSetParentalGuideEnabled: (Boolean) -> Unit,
     onSetAutoSkipSegmentTypeEnabled: (AutoSkipSegmentType, Boolean) -> Unit,
@@ -397,6 +400,17 @@ internal fun PlaybackSettingsSections(
             }
 
             if (playerSettings.holdToSpeedEnabled) {
+                item(key = "general_hold_to_speed_key") {
+                    NavigationSettingsItem(
+                        icon = Icons.Default.Gamepad,
+                        title = stringResource(R.string.playback_hold_speed_key),
+                        subtitle = keyCodeLabel(playerSettings.holdToSpeedKeyCode),
+                        onClick = onShowHoldToSpeedKeyDialog,
+                        onFocused = { focusedSection = PlaybackSection.GENERAL },
+                        enabled = !generalUi.isExternalPlayer
+                    )
+                }
+
                 item(key = "general_hold_to_speed_value") {
                     NavigationSettingsItem(
                         icon = Icons.Default.FastForward,
@@ -1070,6 +1084,7 @@ internal fun PlaybackSettingsDialogsHost(
     showNextEpisodeThresholdModeDialog: Boolean,
     showReuseLastLinkCacheDialog: Boolean,
     showHoldToSpeedDialog: Boolean,
+    showHoldToSpeedKeyDialog: Boolean,
     onSetPlayerPreference: (PlayerPreference) -> Unit,
     onDismissPlayerPreferenceDialog: () -> Unit,
     onSetInternalPlayerEngine: (InternalPlayerEngine) -> Unit,
@@ -1093,7 +1108,9 @@ internal fun PlaybackSettingsDialogsHost(
     onSetStreamAutoPlaySelectedPlugins: (Set<String>) -> Unit,
     onSetReuseLastLinkCacheHours: (Int) -> Unit,
     onSetHoldToSpeedBoost: (Float) -> Unit,
+    onSetHoldToSpeedKeyCode: (Int) -> Unit,
     onDismissHoldToSpeedDialog: () -> Unit,
+    onDismissHoldToSpeedKeyDialog: () -> Unit,
     onDismissLanguageDialog: () -> Unit,
     onDismissSecondaryLanguageDialog: () -> Unit,
     onDismissTextColorDialog: () -> Unit,
@@ -1148,6 +1165,14 @@ internal fun PlaybackSettingsDialogsHost(
             onDismiss = onDismissHoldToSpeedDialog,
             width = 380.dp,
             maxHeight = 320.dp
+        )
+    }
+
+    if (showHoldToSpeedKeyDialog) {
+        HoldSpeedKeyDialog(
+            currentKeyCode = playerSettings.holdToSpeedKeyCode,
+            onKeySelected = onSetHoldToSpeedKeyCode,
+            onDismiss = onDismissHoldToSpeedKeyDialog
         )
     }
 

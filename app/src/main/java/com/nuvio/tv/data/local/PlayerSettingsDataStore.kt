@@ -247,6 +247,8 @@ data class PlayerSettings(
     // Hold the confirm key to speed playback up; released speed returns to the user's own.
     val holdToSpeedEnabled: Boolean = true,
     val holdToSpeedBoost: Float = 2f,
+    /** KeyEvent keyCode that holds-speed uses; DPAD_CENTER (OK) by default. */
+    val holdToSpeedKeyCode: Int = android.view.KeyEvent.KEYCODE_DPAD_CENTER,
     val skipIntroEnabled: Boolean = true,
     val parentalGuideEnabled: Boolean = true,
     val autoSkipSegmentTypes: Set<AutoSkipSegmentType> = emptySet(),
@@ -515,6 +517,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val osdClockEnabledKey = booleanPreferencesKey("osd_clock_enabled")
     private val holdToSpeedEnabledKey = booleanPreferencesKey("hold_to_speed_enabled")
     private val holdToSpeedBoostKey = floatPreferencesKey("hold_to_speed_boost")
+    private val holdToSpeedKeyCodeKey = intPreferencesKey("hold_to_speed_key_code")
     private val skipIntroEnabledKey = booleanPreferencesKey("skip_intro_enabled")
     private val parentalGuideEnabledKey = booleanPreferencesKey("parental_guide_enabled")
     private val autoSkipSegmentTypesKey = stringSetPreferencesKey("auto_skip_segment_types")
@@ -872,6 +875,8 @@ class PlayerSettingsDataStore @Inject constructor(
                 osdClockEnabled = prefs[osdClockEnabledKey] ?: true,
                 holdToSpeedEnabled = prefs[holdToSpeedEnabledKey] ?: true,
                 holdToSpeedBoost = prefs[holdToSpeedBoostKey] ?: 2f,
+                holdToSpeedKeyCode = prefs[holdToSpeedKeyCodeKey]
+                    ?: android.view.KeyEvent.KEYCODE_DPAD_CENTER,
                 skipIntroEnabled = prefs[skipIntroEnabledKey] ?: true,
                 parentalGuideEnabled = prefs[parentalGuideEnabledKey] ?: true,
                 autoSkipSegmentTypes = prefs[autoSkipSegmentTypesKey]
@@ -1188,6 +1193,12 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setHoldToSpeedBoost(speed: Float) {
         store().edit { prefs ->
             prefs[holdToSpeedBoostKey] = speed
+        }
+    }
+
+    suspend fun setHoldToSpeedKeyCode(keyCode: Int) {
+        store().edit { prefs ->
+            prefs[holdToSpeedKeyCodeKey] = keyCode
         }
     }
 

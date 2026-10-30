@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -74,6 +75,27 @@ class PlayerHoldSpeedRulesTest {
     fun `only whole multiples lose the decimal`() {
         assertEquals("2.5x", formatHoldSpeed(2.5f))
         assertEquals("1.75x", formatHoldSpeed(1.75f))
+    }
+
+    @Test
+    fun `default assignment keeps the whole confirm cluster`() {
+        assertTrue(isHoldSpeedKey(KeyEvent.KEYCODE_DPAD_CENTER, HOLD_KEY_DEFAULT))
+        assertTrue(isHoldSpeedKey(KeyEvent.KEYCODE_ENTER, HOLD_KEY_DEFAULT))
+        assertFalse(isHoldSpeedKey(KeyEvent.KEYCODE_MENU, HOLD_KEY_DEFAULT))
+    }
+
+    @Test
+    fun `custom assignment replaces the confirm key`() {
+        assertTrue(isHoldSpeedKey(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_MENU))
+        assertFalse(isHoldSpeedKey(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_MENU))
+    }
+
+    @Test
+    fun `key labels are readable`() {
+        assertEquals("Menu", keyCodeLabel(KeyEvent.KEYCODE_MENU))
+        assertEquals("OK", keyCodeLabel(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals("Play/Pause", keyCodeLabel(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertEquals("Key 4242", keyCodeLabel(4242))
     }
 
     @Test

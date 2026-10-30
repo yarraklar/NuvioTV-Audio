@@ -170,6 +170,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setHoldToSpeedBoost(speed)
     }
 
+    suspend fun setHoldToSpeedKeyCode(keyCode: Int) {
+        playerSettingsDataStore.setHoldToSpeedKeyCode(keyCode)
+    }
+
     suspend fun setSkipIntroEnabled(enabled: Boolean) {
         playerSettingsDataStore.setSkipIntroEnabled(enabled)
     }
