@@ -1,6 +1,9 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.view.KeyEvent
+import com.nuvio.tv.ui.util.LongPressKeyTracker
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -88,6 +91,49 @@ class PlayerHoldSpeedRulesTest {
     fun `custom assignment replaces the confirm key`() {
         assertTrue(isHoldSpeedKey(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_MENU))
         assertFalse(isHoldSpeedKey(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_MENU))
+    }
+
+    private fun key(
+        keyCode: Int,
+        action: Int,
+        eventTime: Long,
+        downTime: Long,
+        repeat: Int = 0,
+    ) = mockk<KeyEvent> {
+        every { this@mockk.keyCode } returns keyCode
+        every { this@mockk.action } returns action
+        every { repeatCount } returns repeat
+        every { isLongPress } returns false
+        every { this@mockk.eventTime } returns eventTime
+        every { this@mockk.downTime } returns downTime
+    }
+
+    // Regression: the tracker was handed ::isConfirmKey, so a custom key never started a
+    // hold. It must accept whatever key hold-to-speed is assigned to.
+    @Test
+    fun `a custom assigned key still drives the long press tracker`() {
+        val assigned = KeyEvent.KEYCODE_DPAD_DOWN
+        val isHoldKey = { code: Int -> isHoldSpeedKey(code, assigned) }
+        val tracker = LongPressKeyTracker(timeoutMillis = 500)
+        var started = 0
+
+        tracker.handle(key(assigned, KeyEvent.ACTION_DOWN, 0, 0), isHoldKey) { started++ }
+        tracker.handle(key(assigned, KeyEvent.ACTION_DOWN, 600, 0, repeat = 1), isHoldKey) { started++ }
+
+        assertEquals(1, started)
+    }
+
+    @Test
+    fun `the unassigned OK key does not drive a custom assignment`() {
+        val assigned = KeyEvent.KEYCODE_DPAD_DOWN
+        val isHoldKey = { code: Int -> isHoldSpeedKey(code, assigned) }
+        val tracker = LongPressKeyTracker(timeoutMillis = 500)
+        var started = 0
+
+        tracker.handle(key(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN, 0, 0), isHoldKey) { started++ }
+        tracker.handle(key(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN, 600, 0, repeat = 1), isHoldKey) { started++ }
+
+        assertEquals(0, started)
     }
 
     @Test

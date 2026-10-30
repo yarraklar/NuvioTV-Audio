@@ -606,6 +606,7 @@ fun PlayerScreen(
                 val nativeEvent = keyEvent.nativeKeyEvent
                 val assignedKey = uiState.holdToSpeedKeyCode
                 val isAssignedOkKey = assignedKey == HOLD_KEY_DEFAULT
+                val isAssignedHoldKey: (Int) -> Boolean = { code -> isHoldSpeedKey(code, assignedKey) }
                 if (isHoldSpeedKey(nativeEvent.keyCode, assignedKey)) {
                     if (heldSpeedBoost.value) {
                         // Keep swallowing the held key even if the gate flipped mid-hold
@@ -621,7 +622,7 @@ fun PlayerScreen(
                     if (holdEligible) {
                         when (nativeEvent.action) {
                             KeyEvent.ACTION_DOWN -> {
-                                holdSpeedTracker.handle(nativeEvent, ::isConfirmKey) { startHoldSpeed() }
+                                holdSpeedTracker.handle(nativeEvent, isAssignedHoldKey) { startHoldSpeed() }
                                 return@onPreviewKeyEvent true
                             }
                             KeyEvent.ACTION_UP -> {
@@ -629,7 +630,7 @@ fun PlayerScreen(
                                 // that does not reports it only here, and a hold must not turn
                                 // into a pause, so that release is recognised but not boosted.
                                 var longRelease = false
-                                holdSpeedTracker.handle(nativeEvent, ::isConfirmKey) {
+                                holdSpeedTracker.handle(nativeEvent, isAssignedHoldKey) {
                                     longRelease = true
                                 }
                                 // Only the confirm key doubles as play/pause; a dedicated
