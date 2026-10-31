@@ -21,6 +21,7 @@ import com.nuvio.tv.data.remote.api.TmdbMovieReleaseDatesResponse
 import com.nuvio.tv.data.remote.api.TmdbNetwork
 import com.nuvio.tv.data.remote.api.TmdbNetworkDetailsResponse
 import com.nuvio.tv.data.remote.api.TmdbPersonCreditCast
+import com.nuvio.tv.data.remote.api.TmdbPersonCreditCrew
 import com.nuvio.tv.data.remote.api.TmdbPersonCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbPersonResponse
 import com.nuvio.tv.data.remote.api.TmdbSeasonResponse
@@ -853,6 +854,61 @@ class TmdbMetadataServiceTest {
         assertNotNull(detail)
         assertEquals("Ghost in the Shell: Stand Alone Complex", detail?.tvCredits?.single()?.name)
         assertEquals("Make My Day", detail?.movieCredits?.single()?.name)
+    }
+
+    @Test
+    fun `fetchPersonDetail merges cast and crew into one department-tagged filmography`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getPersonDetails(31, any(), "tr-TR") } returns Response.success(
+            TmdbPersonResponse(id = 31, name = "Tom Hanks", knownForDepartment = "Acting")
+        )
+        coEvery { api.getPersonCombinedCredits(31, any(), "tr-TR") } returns Response.success(
+            TmdbPersonCreditsResponse(
+                cast = listOf(
+                    TmdbPersonCreditCast(
+                        id = 1,
+                        title = "Acted",
+                        mediaType = "movie",
+                        posterPath = "/a.jpg",
+                        releaseDate = "1999-01-01",
+                        character = "Self - Host",
+                        voteAverage = 7.0,
+                        popularity = 20.0
+                    )
+                ),
+                crew = listOf(
+                    TmdbPersonCreditCrew(
+                        id = 1,
+                        title = "Acted",
+                        mediaType = "movie",
+                        posterPath = "/a.jpg",
+                        releaseDate = "1999-01-01",
+                        job = "Director",
+                        popularity = 99.0
+                    ),
+                    TmdbPersonCreditCrew(
+                        id = 2,
+                        title = "Edited",
+                        mediaType = "movie",
+                        posterPath = "/b.jpg",
+                        releaseDate = "2005-06-01",
+                        job = "Editor",
+                        popularity = 1.0
+                    )
+                )
+            )
+        )
+
+        val detail = TmdbMetadataService(api).fetchPersonDetail(personId = 31, language = "tr-TR")
+
+        assertNotNull(detail)
+        val credits = detail!!.movieCredits.associateBy { it.id }
+        assertEquals(setOf("tmdb:1", "tmdb:2"), credits.keys)
+        assertEquals(listOf("Self", "Directing"), credits.getValue("tmdb:1").departments)
+        assertEquals(20.0, credits.getValue("tmdb:1").popularity)
+        assertEquals("1999-01-01", credits.getValue("tmdb:1").released)
+        // An unmapped crew job keeps the row so its work stays reachable under All.
+        assertTrue(credits.getValue("tmdb:2").departments.isEmpty())
     }
 
     @Test

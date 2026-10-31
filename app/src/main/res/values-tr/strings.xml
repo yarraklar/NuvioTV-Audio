@@ -2212,6 +2212,19 @@
     <!-- CastDetailScreen -->
     <string name="cast_detail_error">Bir şeyler ters gitti</string>
     <string name="cast_detail_retry">Tekrar Dene</string>
+    <string name="cast_filmography_role">Rol</string>
+    <string name="cast_filmography_sort">Sırala</string>
+    <string name="cast_filter_empty">Bu rolde bir şey yok</string>
+    <string name="cast_department_acting">Oyunculuk</string>
+    <string name="cast_department_self">Kendisi</string>
+    <string name="cast_department_directing">Yönetmenlik</string>
+    <string name="cast_department_writing">Yazarlık</string>
+    <string name="cast_department_production">Yapımcılık</string>
+    <string name="cast_department_sound">Müzik</string>
+    <string name="cast_department_camera">Görüntü</string>
+    <string name="cast_sort_popularity">Popülerlik</string>
+    <string name="cast_sort_rating">Puan</string>
+    <string name="cast_sort_released">Yayınlanma</string>
     <string name="cast_detail_filmography">Yapımları ve Filmografisi</string>
     <string name="cast_detail_born">Doğum: %1$s</string>
     <string name="cast_detail_born_died">Doğum: %1$s — †%2$s</string>

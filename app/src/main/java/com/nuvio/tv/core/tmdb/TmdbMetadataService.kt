@@ -2,6 +2,8 @@ package com.nuvio.tv.core.tmdb
 
 import android.util.Log
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.util.departmentsFor
+import com.nuvio.tv.core.util.isSelfCharacter
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.remote.api.TmdbCastMember
@@ -1282,12 +1284,11 @@ class TmdbMetadataService(
 
     suspend fun fetchPersonDetail(
         personId: Int,
-        preferCrewCredits: Boolean? = null,
         language: String = "en"
     ): PersonDetail? =
         withContext(ioDispatcher) {
             val normalizedLanguage = normalizeTmdbLanguage(language)
-            val cacheKey = "$personId:${preferCrewCredits?.toString() ?: "auto"}:$normalizedLanguage"
+            val cacheKey = "$personId:$normalizedLanguage"
             personCache[cacheKey]?.let { return@withContext it }
 
             try {
@@ -1355,39 +1356,14 @@ class TmdbMetadataService(
                     preferredLanguage = normalizedLanguage
                 ) ?: "Unknown"
 
-                val preferCrewFilmography = preferCrewCredits ?: shouldPreferCrewCredits(person.knownForDepartment)
-
-                val castMovieCredits = mapMovieCreditsFromCast(
-                    credits?.cast.orEmpty(),
-                    normalizedLanguage,
-                    englishTitlesById
+                val movieCredits = mergePersonCredits(
+                    mapMovieCreditsFromCast(credits?.cast.orEmpty(), normalizedLanguage, englishTitlesById),
+                    mapMovieCreditsFromCrew(credits?.crew.orEmpty(), normalizedLanguage, englishTitlesById)
                 )
-                val crewMovieCredits = mapMovieCreditsFromCrew(
-                    credits?.crew.orEmpty(),
-                    normalizedLanguage,
-                    englishTitlesById
+                val tvCredits = mergePersonCredits(
+                    mapTvCreditsFromCast(credits?.cast.orEmpty(), normalizedLanguage, englishTitlesById),
+                    mapTvCreditsFromCrew(credits?.crew.orEmpty(), normalizedLanguage, englishTitlesById)
                 )
-                val movieCredits = when {
-                    preferCrewFilmography && crewMovieCredits.isNotEmpty() -> crewMovieCredits
-                    castMovieCredits.isNotEmpty() -> castMovieCredits
-                    else -> crewMovieCredits
-                }
-
-                val castTvCredits = mapTvCreditsFromCast(
-                    credits?.cast.orEmpty(),
-                    normalizedLanguage,
-                    englishTitlesById
-                )
-                val crewTvCredits = mapTvCreditsFromCrew(
-                    credits?.crew.orEmpty(),
-                    normalizedLanguage,
-                    englishTitlesById
-                )
-                val tvCredits = when {
-                    preferCrewFilmography && crewTvCredits.isNotEmpty() -> crewTvCredits
-                    castTvCredits.isNotEmpty() -> castTvCredits
-                    else -> crewTvCredits
-                }
 
                 val detail = PersonDetail(
                     tmdbId = person.id,
@@ -1409,10 +1385,16 @@ class TmdbMetadataService(
             }
         }
 
-    private fun shouldPreferCrewCredits(knownForDepartment: String?): Boolean {
-        val department = knownForDepartment?.trim()?.lowercase() ?: return false
-        if (department.isBlank()) return false
-        return department != "acting" && department != "actors"
+    /** One row per title: the cast row wins, crew-only titles are kept, departments are unioned. */
+    private fun mergePersonCredits(cast: List<MetaPreview>, crew: List<MetaPreview>): List<MetaPreview> {
+        val byId = LinkedHashMap<String, MetaPreview>()
+        cast.forEach { byId[it.id] = it }
+        crew.forEach { row ->
+            val existing = byId[row.id]
+            byId[row.id] = if (existing == null) row
+            else existing.copy(departments = (existing.departments + row.departments).distinct())
+        }
+        return byId.values.toList()
     }
 
     private fun mapMovieCreditsFromCast(
@@ -1443,7 +1425,10 @@ class TmdbMetadataService(
                     logo = null,
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
+                    released = (credit.releaseDate ?: credit.firstAirDate)?.takeIf { it.isNotBlank() },
                     imdbRating = credit.voteAverage?.toFloat(),
+                    popularity = credit.popularity,
+                    departments = listOf(if (isSelfCharacter(credit.character)) "Self" else "Acting"),
                     genres = emptyList()
                 )
             }
@@ -1477,7 +1462,10 @@ class TmdbMetadataService(
                     logo = null,
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
+                    released = (credit.releaseDate ?: credit.firstAirDate)?.takeIf { it.isNotBlank() },
                     imdbRating = credit.voteAverage?.toFloat(),
+                    popularity = credit.popularity,
+                    departments = departmentsFor(credit.job),
                     genres = emptyList()
                 )
             }
@@ -1511,7 +1499,10 @@ class TmdbMetadataService(
                     logo = null,
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
+                    released = (credit.releaseDate ?: credit.firstAirDate)?.takeIf { it.isNotBlank() },
                     imdbRating = credit.voteAverage?.toFloat(),
+                    popularity = credit.popularity,
+                    departments = listOf(if (isSelfCharacter(credit.character)) "Self" else "Acting"),
                     genres = emptyList()
                 )
             }
@@ -1545,7 +1536,10 @@ class TmdbMetadataService(
                     logo = null,
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
+                    released = (credit.releaseDate ?: credit.firstAirDate)?.takeIf { it.isNotBlank() },
                     imdbRating = credit.voteAverage?.toFloat(),
+                    popularity = credit.popularity,
+                    departments = departmentsFor(credit.job),
                     genres = emptyList()
                 )
             }

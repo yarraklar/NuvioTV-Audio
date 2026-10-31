@@ -2223,6 +2223,19 @@
 
     <string name="cast_detail_error">Something went wrong</string>
     <string name="cast_detail_retry">Retry</string>
+    <string name="cast_filmography_role">Role</string>
+    <string name="cast_filmography_sort">Sort</string>
+    <string name="cast_filter_empty">Nothing in this role</string>
+    <string name="cast_department_acting">Acting</string>
+    <string name="cast_department_self">Self</string>
+    <string name="cast_department_directing">Directing</string>
+    <string name="cast_department_writing">Writing</string>
+    <string name="cast_department_production">Production</string>
+    <string name="cast_department_sound">Sound</string>
+    <string name="cast_department_camera">Camera</string>
+    <string name="cast_sort_popularity">Popularity</string>
+    <string name="cast_sort_rating">Rating</string>
+    <string name="cast_sort_released">Released</string>
     <string name="cast_detail_filmography">Filmography</string>
     <string name="cast_detail_born">Born: %1$s</string>
     <string name="cast_detail_born_died">Born: %1$s — †%2$s</string>

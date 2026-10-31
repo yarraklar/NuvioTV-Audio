@@ -32,8 +32,6 @@ class CastDetailViewModel @Inject constructor(
     val personName: String = (savedStateHandle.get<String>("personName") ?: "").let { raw ->
         runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
     }
-    private val preferCrew: Boolean = savedStateHandle.get<Boolean>("preferCrew") ?: false
-
     private val _uiState = MutableStateFlow<CastDetailUiState>(CastDetailUiState.Loading)
     val uiState: StateFlow<CastDetailUiState> = _uiState.asStateFlow()
 
@@ -71,7 +69,6 @@ class CastDetailViewModel @Inject constructor(
             try {
                 val detail = tmdbMetadataService.fetchPersonDetail(
                     personId = personId,
-                    preferCrewCredits = preferCrew,
                     language = tmdbSettingsDataStore.settings.first().language
                 )
                 if (detail != null) {

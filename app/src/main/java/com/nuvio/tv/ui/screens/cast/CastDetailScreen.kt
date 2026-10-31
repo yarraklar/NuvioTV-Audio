@@ -84,13 +84,24 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.nuvio.tv.core.util.FILMOGRAPHY_SORTS
+import com.nuvio.tv.core.util.SORT_POPULARITY
+import com.nuvio.tv.core.util.SORT_RATING
+import com.nuvio.tv.core.util.SORT_RELEASED
+import com.nuvio.tv.core.util.defaultDepartment
+import com.nuvio.tv.core.util.departmentCounts
+import com.nuvio.tv.core.util.filterAndSortFilmography
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PersonDetail
+import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.GridContentCard
+import com.nuvio.tv.ui.components.SourceStatusFilterChip
 import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.rememberShimmerBrush
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
+import com.nuvio.tv.ui.screens.settings.SettingsPickerOption
+import com.nuvio.tv.ui.screens.settings.SettingsSingleChoiceDialog
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -180,9 +191,17 @@ private fun CastDetailContent(
     val accentColor = NuvioTheme.colors.Secondary
 
     val allCredits = remember(person.movieCredits, person.tvCredits) {
-        (person.movieCredits + person.tvCredits)
-            .distinctBy { it.id }
-            .sortedByDescending { releaseYearSortKey(it.releaseInfo) }
+        (person.movieCredits + person.tvCredits).distinctBy { it.apiType + ":" + it.id }
+    }
+    val departmentOptions = remember(allCredits) { allCredits.departmentCounts() }
+    var department by rememberSaveable(person.tmdbId) {
+        mutableStateOf(allCredits.defaultDepartment(person.knownFor))
+    }
+    var sortId by rememberSaveable(person.tmdbId) { mutableStateOf(SORT_POPULARITY) }
+    var openPicker by remember { mutableStateOf<String?>(null) }
+    val effectiveDepartment = department?.takeIf { d -> departmentOptions.any { it.first == d } }
+    val visibleCredits = remember(allCredits, effectiveDepartment, sortId) {
+        allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
     }
 
     val filmographyPosterStyle = remember(posterCardCornerRadiusDp) {
@@ -196,6 +215,11 @@ private fun CastDetailContent(
     }
 
     val firstPosterFocusRequester = remember { FocusRequester() }
+    val roleChipFocusRequester = remember { FocusRequester() }
+    val sortChipFocusRequester = remember { FocusRequester() }
+    val pickerScope = rememberCoroutineScope()
+    // A `down` target pointing at an unmounted card would throw when the filter empties the row.
+    val rowDown = firstPosterFocusRequester.takeIf { visibleCredits.isNotEmpty() }
     var isBiographyTruncated by rememberSaveable(person.tmdbId) { mutableStateOf(false) }
 
     // Focus restoration state for filmography row
@@ -266,24 +290,102 @@ private fun CastDetailContent(
                     Column {
                         SectionHeader(
                             title = stringResource(R.string.cast_detail_filmography),
-                            count = allCredits.size
+                            count = visibleCredits.size
                         )
-                        FilmographyRow(
-                            credits = allCredits,
-                            posterCardStyle = filmographyPosterStyle,
-                            firstItemFocusRequester = firstPosterFocusRequester,
-                            restoreItemId = pendingRestoreItemId,
-                            restoreFocusToken = restoreFocusToken,
-                            onRestoreFocusHandled = { pendingRestoreItemId = null },
-                            onItemClick = { item ->
-                                pendingRestoreItemId = item.id
-                                onNavigateToDetail(item.id, item.apiType, null)
-                            },
-                            onItemLongPress = { item ->
-                                posterOptions.show(item, null)
-                            },
-                            isItemWatched = isItemWatched
-                        )
+                        Row(
+                            modifier = Modifier.padding(
+                                start = NuvioTheme.spacing.xxxl,
+                                end = NuvioTheme.spacing.xxxl,
+                                bottom = NuvioTheme.spacing.xs
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+                        ) {
+                            if (departmentOptions.isNotEmpty()) {
+                                SourceStatusFilterChip(
+                                    name = stringResource(R.string.cast_filmography_role) + " · " +
+                                        (effectiveDepartment?.let { departmentLabel(it) }
+                                            ?: stringResource(R.string.stream_filter_all)),
+                                    isSelected = effectiveDepartment != null,
+                                    onClick = { openPicker = ROLE_PICKER },
+                                    modifier = Modifier
+                                        .focusRequester(roleChipFocusRequester)
+                                        .focusProperties { if (rowDown != null) down = rowDown }
+                                )
+                            }
+                            SourceStatusFilterChip(
+                                name = stringResource(R.string.cast_filmography_sort) + " · " +
+                                    stringResource(sortLabelRes(sortId)),
+                                isSelected = false,
+                                onClick = { openPicker = SORT_PICKER },
+                                modifier = Modifier
+                                    .focusRequester(sortChipFocusRequester)
+                                    .focusProperties { if (rowDown != null) down = rowDown }
+                            )
+                        }
+                        if (visibleCredits.isEmpty()) {
+                            EmptyScreenState(
+                                title = stringResource(R.string.cast_filter_empty),
+                                height = 200.dp
+                            )
+                        } else {
+                            FilmographyRow(
+                                credits = visibleCredits,
+                                posterCardStyle = filmographyPosterStyle,
+                                firstItemFocusRequester = firstPosterFocusRequester,
+                                restoreItemId = pendingRestoreItemId,
+                                restoreFocusToken = restoreFocusToken,
+                                onRestoreFocusHandled = { pendingRestoreItemId = null },
+                                onItemClick = { item ->
+                                    pendingRestoreItemId = item.id
+                                    onNavigateToDetail(item.id, item.apiType, null)
+                                },
+                                onItemLongPress = { item ->
+                                    posterOptions.show(item, null)
+                                },
+                                isItemWatched = isItemWatched
+                            )
+                        }
+                        if (openPicker == ROLE_PICKER) {
+                            SettingsSingleChoiceDialog(
+                                title = stringResource(R.string.cast_filmography_role),
+                                options = listOf(
+                                    SettingsPickerOption(
+                                        value = ROLE_ALL,
+                                        title = stringResource(R.string.stream_filter_all)
+                                    )
+                                ) + departmentOptions.map { (dept, _) ->
+                                    SettingsPickerOption(value = dept, title = departmentLabel(dept))
+                                },
+                                selectedValue = effectiveDepartment ?: ROLE_ALL,
+                                onOptionSelected = { selected ->
+                                    department = selected.takeIf { it != ROLE_ALL }
+                                    openPicker = null
+                                    pickerScope.launch { roleChipFocusRequester.requestFocusAfterFrames() }
+                                },
+                                onDismiss = {
+                                    openPicker = null
+                                    pickerScope.launch { roleChipFocusRequester.requestFocusAfterFrames() }
+                                }
+                            )
+                        }
+                        if (openPicker == SORT_PICKER) {
+                            SettingsSingleChoiceDialog(
+                                title = stringResource(R.string.cast_filmography_sort),
+                                options = FILMOGRAPHY_SORTS.map { id ->
+                                    SettingsPickerOption(value = id, title = stringResource(sortLabelRes(id)))
+                                },
+                                selectedValue = sortId,
+                                onOptionSelected = { selected ->
+                                    sortId = selected
+                                    openPicker = null
+                                    pickerScope.launch { sortChipFocusRequester.requestFocusAfterFrames() }
+                                },
+                                onDismiss = {
+                                    openPicker = null
+                                    pickerScope.launch { sortChipFocusRequester.requestFocusAfterFrames() }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -291,12 +393,28 @@ private fun CastDetailContent(
     }
 }
 
-private fun releaseYearSortKey(releaseInfo: String?): Int {
-    return releaseInfo
-        ?.trim()
-        ?.take(4)
-        ?.toIntOrNull()
-        ?: 0
+private const val ROLE_PICKER = "role"
+private const val SORT_PICKER = "sort"
+private const val ROLE_ALL = "all"
+
+@Composable
+private fun departmentLabel(department: String): String = stringResource(
+    when (department) {
+        "Acting" -> R.string.cast_department_acting
+        "Self" -> R.string.cast_department_self
+        "Creator" -> R.string.cast_role_creator
+        "Directing" -> R.string.cast_department_directing
+        "Writing" -> R.string.cast_department_writing
+        "Production" -> R.string.cast_department_production
+        "Sound" -> R.string.cast_department_sound
+        else -> R.string.cast_department_camera
+    }
+)
+
+private fun sortLabelRes(sortId: String): Int = when (sortId) {
+    SORT_RATING -> R.string.cast_sort_rating
+    SORT_RELEASED -> R.string.cast_sort_released
+    else -> R.string.cast_sort_popularity
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -565,7 +683,8 @@ private fun FilmographyRow(
     onItemLongPress: (MetaPreview) -> Unit = {},
     isItemWatched: (MetaPreview) -> Boolean = { false }
 ) {
-    val hasRequestedInitialFocus = remember(credits) { mutableStateOf(false) }
+    // Not keyed on credits: a filter change must not steal focus back to the first card.
+    val hasRequestedInitialFocus = remember { mutableStateOf(false) }
     val restoreFocusRequester = remember { FocusRequester() }
     var restorePending by remember { mutableStateOf(false) }
     val lazyListState = rememberLazyListState()
