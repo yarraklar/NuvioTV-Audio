@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -49,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
@@ -66,6 +66,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -528,6 +529,8 @@ internal fun CastFilmographySection(
     var sortId by rememberSaveable(person.tmdbId) { mutableStateOf(SORT_POPULARITY) }
     var openPicker by remember { mutableStateOf<String?>(null) }
     val pickerScope = rememberCoroutineScope()
+    val rowDensity = LocalDensity.current
+    var panelHeightPx by remember { mutableIntStateOf(0) }
     val effectiveDepartment = department?.takeIf { d -> departmentOptions.any { it.first == d } }
     val visibleCredits = remember(allCredits, effectiveDepartment, sortId) {
         allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
@@ -599,11 +602,16 @@ internal fun CastFilmographySection(
                 )
             }
         }
-        // WuPlay-style: the options drop down as a narrow panel over the poster row, so the cards
-        // stay exactly where they were and nothing gets pushed off a 540dp screen.
-        Box {
-            if (openPicker != null) {
+        // WuPlay-style: the menu opens under the chips and the poster row slides down by exactly
+        // its height, so nothing is ever covered.
+        if (openPicker != null) {
             val picker = openPicker
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl),
+                horizontalArrangement = Arrangement.End
+            ) {
             InlineOptionPanel(
                 choices = if (picker == ROLE_PICKER) roleChoices
                 else FILMOGRAPHY_SORTS.map { it to stringResource(sortLabelRes(it)) },
@@ -626,18 +634,19 @@ internal fun CastFilmographySection(
                     openPicker = null
                     pickerScope.launch { chipFocusRequester(picker).requestFocusAfterFrames() }
                 },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .zIndex(1f)
-                    .heightIn(max = 232.dp)
-                    .padding(end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.xs)
+                onHeightChanged = { panelHeightPx = it },
+                modifier = Modifier.padding(top = NuvioTheme.spacing.xs)
             )
+            }
         }
+        val panelInset = if (openPicker != null) with(rowDensity) { panelHeightPx.toDp() } else 0.dp
         if (visibleCredits.isEmpty()) {
-            EmptyScreenState(
-                title = stringResource(R.string.cast_filter_empty),
-                height = 160.dp
-            )
+            Box(Modifier.padding(top = panelInset)) {
+                EmptyScreenState(
+                    title = stringResource(R.string.cast_filter_empty),
+                    height = 160.dp
+                )
+            }
         } else {
             FilmographyRow(
                 credits = visibleCredits,
@@ -652,17 +661,17 @@ internal fun CastFilmographySection(
                     onNavigateToDetail(item.id, item.apiType, null)
                 },
                 onItemLongPress = onShowOptions,
-                isItemWatched = isItemWatched
+                isItemWatched = isItemWatched,
+                modifier = Modifier.padding(top = panelInset)
             )
-        }
         }
     }
 }
 
 /**
- * WuPlay-style dropdown: a narrow panel under the chips, one option per line. Up/Down move
- * inside it, Enter picks, Back closes, and navigating out of it closes it too. It floats over
- * the poster row, so the cards underneath keep their place.
+ * WuPlay-style menu: opens directly under the chips, one option per line, as short as the
+ * options allow. It reports its height so the caller can slide the poster row down by exactly
+ * that much instead of letting it be covered.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -672,6 +681,7 @@ private fun InlineOptionPanel(
     onSelect: (Int) -> Unit,
     onClose: () -> Unit,
     onDismiss: () -> Unit,
+    onHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val selectedFocusRequester = remember { FocusRequester() }
@@ -682,7 +692,9 @@ private fun InlineOptionPanel(
 
     Column(
         modifier = modifier
-            .width(240.dp)
+            .wrapContentWidth()
+            .heightIn(max = 168.dp)
+            .onSizeChanged { onHeightChanged(it.height) }
             .clip(RoundedCornerShape(NuvioTheme.radii.md))
             .background(NuvioTheme.colors.BackgroundElevated)
             .border(
@@ -692,7 +704,7 @@ private fun InlineOptionPanel(
             )
             .padding(NuvioTheme.spacing.xs)
             .onFocusChanged { state ->
-                // Focus moved away on its own (Down to the posters): just close, do not yank it back.
+                // Focus moved away on its own (Down to the posters): close, do not yank it back.
                 if (state.hasFocus) hasHadFocus = true
                 else if (hasHadFocus) onClose()
             }
@@ -712,7 +724,6 @@ private fun InlineOptionPanel(
             Card(
                 onClick = { onSelect(index) },
                 modifier = Modifier
-                    .fillMaxWidth()
                     .then(
                         if (index == focusTarget) Modifier.focusRequester(selectedFocusRequester)
                         else Modifier
@@ -726,15 +737,16 @@ private fun InlineOptionPanel(
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyLarge.copy(
+                    style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                     ),
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm)
+                    modifier = Modifier.padding(
+                        horizontal = NuvioTheme.spacing.md,
+                        vertical = NuvioTheme.spacing.xs
+                    )
                 )
             }
         }
@@ -783,6 +795,7 @@ private fun SectionHeader(
 private fun FilmographyRow(
     credits: List<MetaPreview>,
     posterCardStyle: PosterCardStyle,
+    modifier: Modifier = Modifier,
     resetScrollKey: Any? = null,
     firstItemFocusRequester: FocusRequester,
     restoreItemId: String? = null,
@@ -819,7 +832,7 @@ private fun FilmographyRow(
     }
 
     LazyRow(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .focusRestorer { if (restorePending) restoreFocusRequester else firstItemFocusRequester },
         state = lazyListState,
