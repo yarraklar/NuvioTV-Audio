@@ -750,10 +750,10 @@ private fun InlineOptionPanel(
                         if (index == focusTarget) Modifier.focusRequester(selectedFocusRequester)
                         else Modifier
                     ),
+                // Selected = solid accent with white text, like the theme's own selected chips.
                 colors = CardDefaults.colors(
-                    containerColor = if (isSelected) NuvioTheme.colors.Secondary.copy(alpha = 0.22f)
-                    else Color.Transparent,
-                    focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary.copy(alpha = 0.32f)
+                    containerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent,
+                    focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary
                     else NuvioTheme.colors.FocusBackground
                 ),
                 shape = CardDefaults.shape(RoundedCornerShape(4.dp)),
@@ -768,7 +768,7 @@ private fun InlineOptionPanel(
                     Text(
                         text = if (isSelected) "✓" else "",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = NuvioTheme.colors.Secondary,
+                        color = NuvioTheme.colors.OnSecondary,
                         modifier = Modifier.width(16.dp)
                     )
                     Text(
@@ -776,7 +776,7 @@ private fun InlineOptionPanel(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                         ),
-                        color = if (isSelected) NuvioTheme.colors.Secondary else NuvioTheme.colors.TextPrimary,
+                        color = if (isSelected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
