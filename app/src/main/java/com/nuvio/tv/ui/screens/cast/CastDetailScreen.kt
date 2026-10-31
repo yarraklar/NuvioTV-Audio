@@ -266,10 +266,15 @@ private fun CastDetailContent(
 
 // WuPlay's GlassPopover metrics (GlassPopoverKt), so the menu reads the same size here.
 private val POPOVER_WIDTH = 165.dp
+private val POPOVER_RADIUS = 12.dp
+private val POPOVER_ROW_RADIUS = 8.dp
+private val POPOVER_SHAPE = RoundedCornerShape(POPOVER_RADIUS)
+private val POPOVER_ROW_SHAPE = RoundedCornerShape(POPOVER_ROW_RADIUS)
 private val POPOVER_GAP = 10.dp
 private val POPOVER_PADDING = 5.dp
 private val POPOVER_ROW_GAP = 1.dp
 private val POPOVER_SCREEN_MARGIN = 12.dp
+private val POPOVER_MAX_HEIGHT = 220.dp
 
 private const val ROLE_PICKER = "role"
 private const val SORT_PICKER = "sort"
@@ -681,9 +686,11 @@ internal fun CastFilmographySection(
                             val gap = POPOVER_GAP.roundToPx()
                             val margin = POPOVER_SCREEN_MARGIN.roundToPx()
                             val maxX = root.size.width - POPOVER_WIDTH.roundToPx() - margin
+                            val maxY = root.size.height - POPOVER_MAX_HEIGHT.roundToPx() - margin
                             IntOffset(
                                 x = p.x.toInt().coerceIn(margin, maxOf(margin, maxX)),
-                                y = (p.y + chip.size.height).toInt() + gap
+                                y = ((p.y + chip.size.height).toInt() + gap)
+                                    .coerceIn(margin, maxOf(margin, maxY))
                             )
                         }
                     }
@@ -716,15 +723,14 @@ private fun InlineOptionPanel(
     Column(
         modifier = modifier
             .width(POPOVER_WIDTH)
-            .heightIn(max = 220.dp)
-            .clip(RoundedCornerShape(NuvioTheme.radii.md))
+            .heightIn(max = POPOVER_MAX_HEIGHT)
+            .clip(POPOVER_SHAPE)
             .background(NuvioTheme.colors.BackgroundElevated)
             .border(
                 width = NuvioTheme.spacing.hairline,
                 color = NuvioTheme.colors.Border,
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                shape = POPOVER_SHAPE
             )
-            .padding(POPOVER_PADDING)
             .onFocusChanged { state ->
                 // Focus moved away on its own (Down to the posters): close, do not yank it back.
                 if (state.hasFocus) hasHadFocus = true
@@ -738,7 +744,8 @@ private fun InlineOptionPanel(
                     false
                 }
             }
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(POPOVER_PADDING),
         verticalArrangement = Arrangement.spacedBy(POPOVER_ROW_GAP)
     ) {
         choices.forEachIndexed { index, (_, label) ->
@@ -753,10 +760,21 @@ private fun InlineOptionPanel(
                 // Selected = solid accent with white text, like the theme's own selected chips.
                 colors = CardDefaults.colors(
                     containerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent,
+                    contentColor = if (isSelected) NuvioTheme.colors.OnSecondary
+                    else NuvioTheme.colors.TextPrimary,
                     focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary
-                    else NuvioTheme.colors.FocusBackground
+                    else NuvioTheme.colors.FocusBackground,
+                    focusedContentColor = if (isSelected) NuvioTheme.colors.OnSecondary
+                    else NuvioTheme.colors.TextPrimary
                 ),
-                shape = CardDefaults.shape(RoundedCornerShape(4.dp)),
+                border = CardDefaults.border(
+                    border = Border(border = BorderStroke(0.dp, Color.Transparent), shape = POPOVER_ROW_SHAPE),
+                    focusedBorder = Border(
+                        border = BorderStroke(0.dp, Color.Transparent),
+                        shape = POPOVER_ROW_SHAPE
+                    )
+                ),
+                shape = CardDefaults.shape(POPOVER_ROW_SHAPE),
                 scale = CardDefaults.scale(focusedScale = 1f)
             ) {
                 Row(
