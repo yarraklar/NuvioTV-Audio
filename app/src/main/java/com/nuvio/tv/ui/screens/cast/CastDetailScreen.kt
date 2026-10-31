@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
@@ -65,6 +66,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +74,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.nuvio.tv.ui.util.contentTextDirection
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -506,8 +511,8 @@ private fun HeroSection(
 }
 
 /**
- * Filmography block: header with the Role/Sort chips on its right edge, an inline option row
- * when a picker is open, and the poster row underneath.
+ * Filmography block: header with the Role/Sort chips on its right edge, the poster row
+ * underneath, and the picker menu floating under whichever chip is pressed.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -529,8 +534,10 @@ internal fun CastFilmographySection(
     var sortId by rememberSaveable(person.tmdbId) { mutableStateOf(SORT_POPULARITY) }
     var openPicker by remember { mutableStateOf<String?>(null) }
     val pickerScope = rememberCoroutineScope()
-    val rowDensity = LocalDensity.current
-    var panelHeightPx by remember { mutableIntStateOf(0) }
+    // The menu is positioned from the pressed chip's own coordinates, measured against this block.
+    var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var roleChipCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var sortChipCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val effectiveDepartment = department?.takeIf { d -> departmentOptions.any { it.first == d } }
     val visibleCredits = remember(allCredits, effectiveDepartment, sortId) {
         allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
@@ -566,7 +573,8 @@ internal fun CastFilmographySection(
     val roleChoices = listOf(ROLE_ALL to stringResource(R.string.stream_filter_all)) +
         departmentOptions.map { (dept, _) -> dept to departmentLabel(dept) }
 
-    Column(modifier = modifier) {
+    Box(modifier = modifier.onGloballyPositioned { rootCoords = it }) {
+        Column {
         SectionHeader(
             title = stringResource(R.string.cast_detail_filmography),
             count = visibleCredits.size
@@ -583,7 +591,9 @@ internal fun CastFilmographySection(
                                 ?: stringResource(R.string.stream_filter_all)),
                         isSelected = false,
                         onClick = { openPicker = ROLE_PICKER },
-                        modifier = Modifier.focusRequester(roleChipFocusRequester)
+                        modifier = Modifier
+                            .focusRequester(roleChipFocusRequester)
+                            .onGloballyPositioned { roleChipCoords = it }
                     )
                 }
                 if (departmentOptions.isNotEmpty()) {
@@ -598,20 +608,39 @@ internal fun CastFilmographySection(
                         stringResource(sortLabelRes(sortId)),
                     isSelected = false,
                     onClick = { openPicker = SORT_PICKER },
-                    modifier = Modifier.focusRequester(sortChipFocusRequester)
+                    modifier = Modifier
+                        .focusRequester(sortChipFocusRequester)
+                        .onGloballyPositioned { sortChipCoords = it }
                 )
             }
         }
-        // WuPlay-style: the menu opens under the chips and the poster row slides down by exactly
-        // its height, so nothing is ever covered.
+        if (visibleCredits.isEmpty()) {
+            EmptyScreenState(
+                title = stringResource(R.string.cast_filter_empty),
+                height = 160.dp
+            )
+        } else {
+            FilmographyRow(
+                credits = visibleCredits,
+                resetScrollKey = effectiveDepartment to sortId,
+                posterCardStyle = filmographyPosterStyle,
+                firstItemFocusRequester = firstPosterFocusRequester,
+                restoreItemId = pendingRestoreItemId,
+                restoreFocusToken = restoreFocusToken,
+                onRestoreFocusHandled = { pendingRestoreItemId = null },
+                onItemClick = { item ->
+                    pendingRestoreItemId = item.id
+                    onNavigateToDetail(item.id, item.apiType, null)
+                },
+                onItemLongPress = onShowOptions,
+                isItemWatched = isItemWatched
+            )
+        }
+        }
+        // The options drop straight out of the pressed chip, over the posters. Nothing moves.
         if (openPicker != null) {
             val picker = openPicker
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl),
-                horizontalArrangement = Arrangement.End
-            ) {
+            val chipCoords = if (picker == ROLE_PICKER) roleChipCoords else sortChipCoords
             InlineOptionPanel(
                 choices = if (picker == ROLE_PICKER) roleChoices
                 else FILMOGRAPHY_SORTS.map { it to stringResource(sortLabelRes(it)) },
@@ -634,44 +663,26 @@ internal fun CastFilmographySection(
                     openPicker = null
                     pickerScope.launch { chipFocusRequester(picker).requestFocusAfterFrames() }
                 },
-                onHeightChanged = { panelHeightPx = it },
-                modifier = Modifier.padding(top = NuvioTheme.spacing.xs)
-            )
-            }
-        }
-        val panelInset = if (openPicker != null) with(rowDensity) { panelHeightPx.toDp() } else 0.dp
-        if (visibleCredits.isEmpty()) {
-            Box(Modifier.padding(top = panelInset)) {
-                EmptyScreenState(
-                    title = stringResource(R.string.cast_filter_empty),
-                    height = 160.dp
-                )
-            }
-        } else {
-            FilmographyRow(
-                credits = visibleCredits,
-                resetScrollKey = effectiveDepartment to sortId,
-                posterCardStyle = filmographyPosterStyle,
-                firstItemFocusRequester = firstPosterFocusRequester,
-                restoreItemId = pendingRestoreItemId,
-                restoreFocusToken = restoreFocusToken,
-                onRestoreFocusHandled = { pendingRestoreItemId = null },
-                onItemClick = { item ->
-                    pendingRestoreItemId = item.id
-                    onNavigateToDetail(item.id, item.apiType, null)
-                },
-                onItemLongPress = onShowOptions,
-                isItemWatched = isItemWatched,
-                modifier = Modifier.padding(top = panelInset)
+                modifier = Modifier
+                    .offset {
+                        val root = rootCoords
+                        val chip = chipCoords
+                        if (root == null || chip == null || !root.isAttached || !chip.isAttached) {
+                            IntOffset.Zero
+                        } else {
+                            val p = root.localPositionOf(chip, Offset.Zero)
+                            IntOffset(p.x.toInt(), (p.y + chip.size.height).toInt())
+                        }
+                    }
+                    .zIndex(2f)
             )
         }
     }
 }
 
 /**
- * WuPlay-style menu: opens directly under the chips, one option per line, as short as the
- * options allow. It reports its height so the caller can slide the poster row down by exactly
- * that much instead of letting it be covered.
+ * WuPlay-style menu: opens directly under the pressed chip, one option per line, sized to its
+ * content and floating over the poster row so nothing on the page moves.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -681,7 +692,6 @@ private fun InlineOptionPanel(
     onSelect: (Int) -> Unit,
     onClose: () -> Unit,
     onDismiss: () -> Unit,
-    onHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val selectedFocusRequester = remember { FocusRequester() }
@@ -693,8 +703,7 @@ private fun InlineOptionPanel(
     Column(
         modifier = modifier
             .wrapContentWidth()
-            .heightIn(max = 168.dp)
-            .onSizeChanged { onHeightChanged(it.height) }
+            .heightIn(max = 180.dp)
             .clip(RoundedCornerShape(NuvioTheme.radii.md))
             .background(NuvioTheme.colors.BackgroundElevated)
             .border(
