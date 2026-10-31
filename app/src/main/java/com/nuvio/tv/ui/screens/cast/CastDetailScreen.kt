@@ -17,7 +17,6 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -598,10 +598,10 @@ internal fun CastFilmographySection(
                 )
             }
         }
-        // WuPlay-style: the options drop down as a panel over the poster row, so the cards stay
-        // exactly where they were and nothing gets pushed off a 540dp screen.
+        // WuPlay-style: the options drop down as a narrow panel over the poster row, so the cards
+        // stay exactly where they were and nothing gets pushed off a 540dp screen.
         Box {
-        if (openPicker != null) {
+            if (openPicker != null) {
             val picker = openPicker
             InlineOptionPanel(
                 choices = if (picker == ROLE_PICKER) roleChoices
@@ -625,13 +625,10 @@ internal fun CastFilmographySection(
                     pickerScope.launch { chipFocusRequester(picker).requestFocusAfterFrames() }
                 },
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.TopEnd)
                     .zIndex(1f)
-                    .padding(
-                        start = NuvioTheme.spacing.xxxl,
-                        end = NuvioTheme.spacing.xxxl,
-                        top = NuvioTheme.spacing.sm
-                    )
+                    .heightIn(max = 240.dp)
+                    .padding(end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.xs)
             )
         }
         if (visibleCredits.isEmpty()) {
@@ -660,9 +657,8 @@ internal fun CastFilmographySection(
 }
 
 /**
- * WuPlay-style inline picker: the options drop in as a panel below the chips, wrapping onto as
- * many lines as they need, with focus parked on the current choice. The poster row keeps its
- * place underneath, so opening a picker never makes the cards disappear.
+ * WuPlay-style dropdown: a narrow panel under the chips listing the options one per line, with
+ * focus parked on the current choice. The poster row stays where it is underneath.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -679,9 +675,9 @@ private fun InlineOptionPanel(
     // Keyed on the choices so switching chips while the panel is open re-parks focus.
     LaunchedEffect(choices) { selectedFocusRequester.requestFocusAfterFrames() }
 
-    FlowRow(
+    Column(
         modifier = modifier
-            .fillMaxWidth()
+            .width(220.dp)
             .clip(RoundedCornerShape(NuvioTheme.radii.md))
             .background(NuvioTheme.colors.BackgroundElevated)
             .border(
@@ -689,7 +685,7 @@ private fun InlineOptionPanel(
                 color = NuvioTheme.colors.Border,
                 shape = RoundedCornerShape(NuvioTheme.radii.md)
             )
-            .padding(NuvioTheme.spacing.md)
+            .padding(NuvioTheme.spacing.sm)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) {
                     false
@@ -704,20 +700,21 @@ private fun InlineOptionPanel(
                     }
                     else -> false
                 }
-            },
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+            }
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
     ) {
         choices.forEachIndexed { index, (_, label) ->
             SourceStatusFilterChip(
                 name = label,
                 isSelected = index == selectedIndex,
                 onClick = { onSelect(index) },
-                modifier = if (index == focusTarget) {
-                    Modifier.focusRequester(selectedFocusRequester)
-                } else {
-                    Modifier
-                }
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (index == focusTarget) Modifier.focusRequester(selectedFocusRequester)
+                        else Modifier
+                    )
             )
         }
     }
