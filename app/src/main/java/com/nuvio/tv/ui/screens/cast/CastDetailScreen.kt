@@ -268,13 +268,18 @@ private fun CastDetailContent(
 private val POPOVER_WIDTH = 165.dp
 private val POPOVER_RADIUS = 12.dp
 private val POPOVER_ROW_RADIUS = 8.dp
+/** Matches the house focus ring width used on poster cards. */
+private val FOCUS_RING_WIDTH = 2.dp
+private val POPOVER_RING_ROOM = 2.dp
 private val POPOVER_SHAPE = RoundedCornerShape(POPOVER_RADIUS)
 private val POPOVER_ROW_SHAPE = RoundedCornerShape(POPOVER_ROW_RADIUS)
 private val POPOVER_GAP = 10.dp
 private val POPOVER_PADDING = 5.dp
-private val POPOVER_ROW_GAP = 1.dp
+private val POPOVER_ROW_GAP = 2.dp
 private val POPOVER_SCREEN_MARGIN = 12.dp
 private val POPOVER_MAX_HEIGHT = 220.dp
+/** Fixed row height so the menu's anchor never moves when a chip takes focus. */
+private val CHIP_ROW_HEIGHT = 40.dp
 
 private const val ROLE_PICKER = "role"
 private const val SORT_PICKER = "sort"
@@ -593,6 +598,7 @@ internal fun CastFilmographySection(
         ) {
             // Both chips sit together on the right edge of the header line.
             Row(
+                modifier = Modifier.height(CHIP_ROW_HEIGHT),
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -685,12 +691,14 @@ internal fun CastFilmographySection(
                             val p = root.localPositionOf(chip, Offset.Zero)
                             val gap = POPOVER_GAP.roundToPx()
                             val margin = POPOVER_SCREEN_MARGIN.roundToPx()
+                            // Drop from the chip row's bottom edge; the chip's own height ignores the
+                            // row's focus growth, so add the ring room to clear it completely.
+                            val rowBottom = (p.y + chip.size.height).toInt() + gap
                             val maxX = root.size.width - POPOVER_WIDTH.roundToPx() - margin
                             val maxY = root.size.height - POPOVER_MAX_HEIGHT.roundToPx() - margin
                             IntOffset(
                                 x = p.x.toInt().coerceIn(margin, maxOf(margin, maxX)),
-                                y = ((p.y + chip.size.height).toInt() + gap)
-                                    .coerceIn(margin, maxOf(margin, maxY))
+                                y = rowBottom.coerceIn(margin, maxOf(margin, maxY))
                             )
                         }
                     }
@@ -745,7 +753,9 @@ private fun InlineOptionPanel(
                 }
             }
             .verticalScroll(rememberScrollState())
-            .padding(POPOVER_PADDING),
+            .padding(POPOVER_PADDING)
+            // Room for the focus ring of the first/last row so it is not clipped by the panel edge.
+            .padding(POPOVER_RING_ROOM),
         verticalArrangement = Arrangement.spacedBy(POPOVER_ROW_GAP)
     ) {
         choices.forEachIndexed { index, (_, label) ->
@@ -767,12 +777,14 @@ private fun InlineOptionPanel(
                     focusedContentColor = if (isSelected) NuvioTheme.colors.OnSecondary
                     else NuvioTheme.colors.TextPrimary
                 ),
+                // Unselected rows get the house focus ring; the selected one is already solid accent.
                 border = CardDefaults.border(
                     border = Border(border = BorderStroke(0.dp, Color.Transparent), shape = POPOVER_ROW_SHAPE),
-                    focusedBorder = Border(
-                        border = BorderStroke(0.dp, Color.Transparent),
-                        shape = POPOVER_ROW_SHAPE
-                    )
+                    focusedBorder = if (isSelected) {
+                        Border(border = BorderStroke(0.dp, Color.Transparent), shape = POPOVER_ROW_SHAPE)
+                    } else {
+                        Border(border = NuvioTheme.focusRing.border(FOCUS_RING_WIDTH), shape = POPOVER_ROW_SHAPE)
+                    }
                 ),
                 shape = CardDefaults.shape(POPOVER_ROW_SHAPE),
                 scale = CardDefaults.scale(focusedScale = 1f)
