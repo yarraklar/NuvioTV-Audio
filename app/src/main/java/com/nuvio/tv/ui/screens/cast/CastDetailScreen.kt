@@ -264,6 +264,13 @@ private fun CastDetailContent(
     }
 }
 
+// WuPlay's GlassPopover metrics (GlassPopoverKt), so the menu reads the same size here.
+private val POPOVER_WIDTH = 165.dp
+private val POPOVER_GAP = 10.dp
+private val POPOVER_PADDING = 5.dp
+private val POPOVER_ROW_GAP = 1.dp
+private val POPOVER_SCREEN_MARGIN = 12.dp
+
 private const val ROLE_PICKER = "role"
 private const val SORT_PICKER = "sort"
 private const val ROLE_ALL = "all"
@@ -671,7 +678,13 @@ internal fun CastFilmographySection(
                             IntOffset.Zero
                         } else {
                             val p = root.localPositionOf(chip, Offset.Zero)
-                            IntOffset(p.x.toInt(), (p.y + chip.size.height).toInt())
+                            val gap = POPOVER_GAP.roundToPx()
+                            val margin = POPOVER_SCREEN_MARGIN.roundToPx()
+                            val maxX = root.size.width - POPOVER_WIDTH.roundToPx() - margin
+                            IntOffset(
+                                x = p.x.toInt().coerceIn(margin, maxOf(margin, maxX)),
+                                y = (p.y + chip.size.height).toInt() + gap
+                            )
                         }
                     }
                     .zIndex(2f)
@@ -702,8 +715,8 @@ private fun InlineOptionPanel(
 
     Column(
         modifier = modifier
-            .wrapContentWidth()
-            .heightIn(max = 180.dp)
+            .width(POPOVER_WIDTH)
+            .heightIn(max = 220.dp)
             .clip(RoundedCornerShape(NuvioTheme.radii.md))
             .background(NuvioTheme.colors.BackgroundElevated)
             .border(
@@ -711,7 +724,7 @@ private fun InlineOptionPanel(
                 color = NuvioTheme.colors.Border,
                 shape = RoundedCornerShape(NuvioTheme.radii.md)
             )
-            .padding(NuvioTheme.spacing.xs)
+            .padding(POPOVER_PADDING)
             .onFocusChanged { state ->
                 // Focus moved away on its own (Down to the posters): close, do not yank it back.
                 if (state.hasFocus) hasHadFocus = true
@@ -726,7 +739,7 @@ private fun InlineOptionPanel(
                 }
             }
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
+        verticalArrangement = Arrangement.spacedBy(POPOVER_ROW_GAP)
     ) {
         choices.forEachIndexed { index, (_, label) ->
             val isSelected = index == selectedIndex
@@ -741,7 +754,7 @@ private fun InlineOptionPanel(
                     containerColor = if (isSelected) NuvioTheme.colors.SurfaceVariant else Color.Transparent,
                     focusedContainerColor = NuvioTheme.colors.FocusBackground
                 ),
-                shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.spacing.sm)),
+                shape = CardDefaults.shape(RoundedCornerShape(4.dp)),
                 scale = CardDefaults.scale(focusedScale = 1f)
             ) {
                 Text(
@@ -752,10 +765,9 @@ private fun InlineOptionPanel(
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(
-                        horizontal = NuvioTheme.spacing.md,
-                        vertical = NuvioTheme.spacing.xs
-                    )
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                 )
             }
         }
