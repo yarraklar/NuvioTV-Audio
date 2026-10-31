@@ -70,6 +70,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -555,6 +556,16 @@ internal fun CastFilmographySection(
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var roleChipCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var sortChipCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var windowHeightPx by remember { mutableIntStateOf(0) }
+    val hostView = LocalView.current
+    DisposableEffect(hostView) {
+        windowHeightPx = hostView.height
+        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            windowHeightPx = hostView.height
+        }
+        hostView.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        onDispose { hostView.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+    }
     val effectiveDepartment = department?.takeIf { d -> departmentOptions.any { it.first == d } }
     val visibleCredits = remember(allCredits, effectiveDepartment, sortId) {
         allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
@@ -691,14 +702,24 @@ internal fun CastFilmographySection(
                             val p = root.localPositionOf(chip, Offset.Zero)
                             val gap = POPOVER_GAP.roundToPx()
                             val margin = POPOVER_SCREEN_MARGIN.roundToPx()
-                            // Drop from the chip row's bottom edge; the chip's own height ignores the
-                            // row's focus growth, so add the ring room to clear it completely.
-                            val rowBottom = (p.y + chip.size.height).toInt() + gap
+                            val panelHeight = POPOVER_MAX_HEIGHT.roundToPx()
+
+                            val below = (p.y + chip.size.height).toInt() + gap
+                            // Compare in window space: the section box is far shorter than the screen,
+                            // so clamping against it would drag the menu back over the chip.
+                            val rootTopInWindow = root.localToWindow(Offset.Zero).y
+                            val windowBottom = windowHeightPx - margin
+                            val y = if (rootTopInWindow + below + panelHeight <= windowBottom) {
+                                below
+                            } else {
+                                // Not enough room underneath: open upwards instead.
+                                (p.y - gap - panelHeight).toInt().coerceAtLeast(margin)
+                            }
+
                             val maxX = root.size.width - POPOVER_WIDTH.roundToPx() - margin
-                            val maxY = root.size.height - POPOVER_MAX_HEIGHT.roundToPx() - margin
                             IntOffset(
                                 x = p.x.toInt().coerceIn(margin, maxOf(margin, maxX)),
-                                y = rowBottom.coerceIn(margin, maxOf(margin, maxY))
+                                y = y
                             )
                         }
                     }
@@ -773,7 +794,7 @@ private fun InlineOptionPanel(
                     contentColor = if (isSelected) NuvioTheme.colors.OnSecondary
                     else NuvioTheme.colors.TextPrimary,
                     focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary
-                    else NuvioTheme.colors.FocusBackground,
+                    else Color.Transparent,
                     focusedContentColor = if (isSelected) NuvioTheme.colors.OnSecondary
                     else NuvioTheme.colors.TextPrimary
                 ),
