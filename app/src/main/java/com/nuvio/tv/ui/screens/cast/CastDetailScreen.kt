@@ -69,8 +69,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +78,7 @@ import com.nuvio.tv.ui.util.contentTextDirection
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -556,16 +557,11 @@ internal fun CastFilmographySection(
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var roleChipCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var sortChipCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var windowHeightPx by remember { mutableIntStateOf(0) }
-    val hostView = LocalView.current
-    DisposableEffect(hostView) {
-        windowHeightPx = hostView.height
-        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            windowHeightPx = hostView.height
-        }
-        hostView.viewTreeObserver.addOnGlobalLayoutListener(listener)
-        onDispose { hostView.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
-    }
+    val density = LocalDensity.current
+    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }
+    val minPx = with(density) { 140.dp.roundToPx() }
+    val maxHeightPx = with(density) { POPOVER_MAX_HEIGHT.roundToPx() }
+    var menuMaxHeightPx by remember { mutableIntStateOf(maxHeightPx) }
     val effectiveDepartment = department?.takeIf { d -> departmentOptions.any { it.first == d } }
     val visibleCredits = remember(allCredits, effectiveDepartment, sortId) {
         allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
@@ -596,6 +592,20 @@ internal fun CastFilmographySection(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(openPicker, roleChipCoords, sortChipCoords) {
+        val picker = openPicker ?: return@LaunchedEffect
+        val root = rootCoords ?: return@LaunchedEffect
+        val chip = (if (picker == ROLE_PICKER) roleChipCoords else sortChipCoords)
+            ?: return@LaunchedEffect
+        if (!root.isAttached || !chip.isAttached) return@LaunchedEffect
+        val margin = with(density) { POPOVER_SCREEN_MARGIN.roundToPx() }
+        val gap = with(density) { POPOVER_GAP.roundToPx() }
+        val chipBottom = root.localPositionOf(chip, Offset.Zero).y + chip.size.height
+        val roomBelow = screenHeightPx - margin - root.localToWindow(Offset.Zero).y.toInt() -
+            (chipBottom.toInt() + gap)
+        menuMaxHeightPx = roomBelow.coerceIn(minPx, maxHeightPx)
     }
 
     val roleChoices = listOf(ROLE_ALL to stringResource(R.string.stream_filter_all)) +
@@ -671,6 +681,7 @@ internal fun CastFilmographySection(
             val picker = openPicker
             val chipCoords = if (picker == ROLE_PICKER) roleChipCoords else sortChipCoords
             InlineOptionPanel(
+                maxHeight = with(density) { menuMaxHeightPx.toDp() },
                 choices = if (picker == ROLE_PICKER) roleChoices
                 else FILMOGRAPHY_SORTS.map { it to stringResource(sortLabelRes(it)) },
                 selectedIndex = if (picker == ROLE_PICKER) {
@@ -702,24 +713,14 @@ internal fun CastFilmographySection(
                             val p = root.localPositionOf(chip, Offset.Zero)
                             val gap = POPOVER_GAP.roundToPx()
                             val margin = POPOVER_SCREEN_MARGIN.roundToPx()
-                            val panelHeight = POPOVER_MAX_HEIGHT.roundToPx()
 
-                            val below = (p.y + chip.size.height).toInt() + gap
-                            // Compare in window space: the section box is far shorter than the screen,
-                            // so clamping against it would drag the menu back over the chip.
-                            val rootTopInWindow = root.localToWindow(Offset.Zero).y
-                            val windowBottom = windowHeightPx - margin
-                            val y = if (rootTopInWindow + below + panelHeight <= windowBottom) {
-                                below
-                            } else {
-                                // Not enough room underneath: open upwards instead.
-                                (p.y - gap - panelHeight).toInt().coerceAtLeast(margin)
-                            }
-
+                            // Always opens downward, like WuPlay; the panel shrinks to the room left
+                            // below the chip and scrolls inside instead of flipping over the chip.
+                            val belowY = (p.y + chip.size.height).toInt() + gap
                             val maxX = root.size.width - POPOVER_WIDTH.roundToPx() - margin
                             IntOffset(
                                 x = p.x.toInt().coerceIn(margin, maxOf(margin, maxX)),
-                                y = y
+                                y = belowY
                             )
                         }
                     }
@@ -736,6 +737,7 @@ internal fun CastFilmographySection(
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun InlineOptionPanel(
+    maxHeight: Dp,
     choices: List<Pair<String, String>>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
@@ -752,7 +754,7 @@ private fun InlineOptionPanel(
     Column(
         modifier = modifier
             .width(POPOVER_WIDTH)
-            .heightIn(max = POPOVER_MAX_HEIGHT)
+            .heightIn(max = maxHeight)
             .clip(POPOVER_SHAPE)
             .background(NuvioTheme.colors.BackgroundElevated)
             .border(
