@@ -621,8 +621,9 @@ private fun InlineOptionRow(
     val selectedFocusRequester = remember { FocusRequester() }
     val focusTarget = selectedIndex.coerceAtLeast(0)
 
-    // Park focus on the current choice, WuPlay style.
-    LaunchedEffect(Unit) {
+    // Park focus on the current choice, WuPlay style. Keyed on the choices so switching pickers
+    // while this row is open re-parks instead of leaving focus on a node that just vanished.
+    LaunchedEffect(choices) {
         runCatching { listState.scrollToItem(focusTarget) }
         selectedFocusRequester.requestFocusAfterFrames()
     }
