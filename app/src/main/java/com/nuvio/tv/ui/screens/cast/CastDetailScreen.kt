@@ -100,8 +100,6 @@ import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.rememberShimmerBrush
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
-import com.nuvio.tv.ui.screens.settings.SettingsPickerOption
-import com.nuvio.tv.ui.screens.settings.SettingsSingleChoiceDialog
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -199,6 +197,7 @@ private fun CastDetailContent(
     }
     var sortId by rememberSaveable(person.tmdbId) { mutableStateOf(SORT_POPULARITY) }
     var openPicker by remember { mutableStateOf<String?>(null) }
+    val pickerScope = rememberCoroutineScope()
     val effectiveDepartment = department?.takeIf { d -> departmentOptions.any { it.first == d } }
     val visibleCredits = remember(allCredits, effectiveDepartment, sortId) {
         allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
@@ -217,9 +216,8 @@ private fun CastDetailContent(
     val firstPosterFocusRequester = remember { FocusRequester() }
     val roleChipFocusRequester = remember { FocusRequester() }
     val sortChipFocusRequester = remember { FocusRequester() }
-    val pickerScope = rememberCoroutineScope()
-    // A `down` target pointing at an unmounted card would throw when the filter empties the row.
-    val rowDown = firstPosterFocusRequester.takeIf { visibleCredits.isNotEmpty() }
+    fun chipFocusRequester(picker: String?) =
+        if (picker == ROLE_PICKER) roleChipFocusRequester else sortChipFocusRequester
     var isBiographyTruncated by rememberSaveable(person.tmdbId) { mutableStateOf(false) }
 
     // Focus restoration state for filmography row
@@ -292,98 +290,65 @@ private fun CastDetailContent(
                             title = stringResource(R.string.cast_detail_filmography),
                             count = visibleCredits.size
                         )
+                        // Role on the left, Sort on the right; the open picker drops in right below.
                         Row(
-                            modifier = Modifier.padding(
-                                start = NuvioTheme.spacing.xxxl,
-                                end = NuvioTheme.spacing.xxxl,
-                                bottom = NuvioTheme.spacing.xs
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (departmentOptions.isNotEmpty()) {
-                                SourceStatusFilterChip(
-                                    name = stringResource(R.string.cast_filmography_role) + " · " +
-                                        (effectiveDepartment?.let { departmentLabel(it) }
-                                            ?: stringResource(R.string.stream_filter_all)),
-                                    isSelected = effectiveDepartment != null,
-                                    onClick = { openPicker = ROLE_PICKER },
-                                    modifier = Modifier
-                                        .focusRequester(roleChipFocusRequester)
-                                        .focusProperties { if (rowDown != null) down = rowDown }
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                                if (departmentOptions.isNotEmpty()) {
+                                    SourceStatusFilterChip(
+                                        name = stringResource(R.string.cast_filmography_role) + " · " +
+                                            (effectiveDepartment?.let { departmentLabel(it) }
+                                                ?: stringResource(R.string.stream_filter_all)),
+                                        isSelected = effectiveDepartment != null,
+                                        onClick = { openPicker = ROLE_PICKER },
+                                        modifier = Modifier.focusRequester(roleChipFocusRequester)
+                                    )
+                                }
                             }
                             SourceStatusFilterChip(
                                 name = stringResource(R.string.cast_filmography_sort) + " · " +
                                     stringResource(sortLabelRes(sortId)),
                                 isSelected = false,
                                 onClick = { openPicker = SORT_PICKER },
-                                modifier = Modifier
-                                    .focusRequester(sortChipFocusRequester)
-                                    .focusProperties { if (rowDown != null) down = rowDown }
+                                modifier = Modifier.focusRequester(sortChipFocusRequester)
                             )
                         }
-                        if (visibleCredits.isEmpty()) {
-                            EmptyScreenState(
-                                title = stringResource(R.string.cast_filter_empty),
-                                height = 200.dp
-                            )
-                        } else {
-                            FilmographyRow(
-                                credits = visibleCredits,
-                                posterCardStyle = filmographyPosterStyle,
-                                firstItemFocusRequester = firstPosterFocusRequester,
-                                restoreItemId = pendingRestoreItemId,
-                                restoreFocusToken = restoreFocusToken,
-                                onRestoreFocusHandled = { pendingRestoreItemId = null },
-                                onItemClick = { item ->
-                                    pendingRestoreItemId = item.id
-                                    onNavigateToDetail(item.id, item.apiType, null)
+                        val roleChoices = listOf(ROLE_ALL to stringResource(R.string.stream_filter_all)) +
+                            departmentOptions.map { (dept, _) -> dept to departmentLabel(dept) }
+                        val choices = if (openPicker == ROLE_PICKER) roleChoices
+                            else FILMOGRAPHY_SORTS.map { it to stringResource(sortLabelRes(it)) }
+                        if (openPicker != null) {
+                            val picker = openPicker
+                            InlineOptionRow(
+                                choices = choices,
+                                selectedIndex = if (picker == ROLE_PICKER) {
+                                    roleChoices.indexOfFirst { it.first == (effectiveDepartment ?: ROLE_ALL) }
+                                } else {
+                                    FILMOGRAPHY_SORTS.indexOf(sortId)
                                 },
-                                onItemLongPress = { item ->
-                                    posterOptions.show(item, null)
-                                },
-                                isItemWatched = isItemWatched
-                            )
-                        }
-                        if (openPicker == ROLE_PICKER) {
-                            SettingsSingleChoiceDialog(
-                                title = stringResource(R.string.cast_filmography_role),
-                                options = listOf(
-                                    SettingsPickerOption(
-                                        value = ROLE_ALL,
-                                        title = stringResource(R.string.stream_filter_all)
-                                    )
-                                ) + departmentOptions.map { (dept, _) ->
-                                    SettingsPickerOption(value = dept, title = departmentLabel(dept))
-                                },
-                                selectedValue = effectiveDepartment ?: ROLE_ALL,
-                                onOptionSelected = { selected ->
-                                    department = selected.takeIf { it != ROLE_ALL }
+                                onSelect = { index ->
+                                    if (picker == ROLE_PICKER) {
+                                        department = roleChoices[index].first.takeIf { it != ROLE_ALL }
+                                    } else {
+                                        sortId = FILMOGRAPHY_SORTS[index]
+                                    }
                                     openPicker = null
-                                    pickerScope.launch { roleChipFocusRequester.requestFocusAfterFrames() }
+                                    pickerScope.launch { chipFocusRequester(picker).requestFocusAfterFrames() }
                                 },
-                                onDismiss = {
+                                onClose = {
                                     openPicker = null
-                                    pickerScope.launch { roleChipFocusRequester.requestFocusAfterFrames() }
-                                }
-                            )
-                        }
-                        if (openPicker == SORT_PICKER) {
-                            SettingsSingleChoiceDialog(
-                                title = stringResource(R.string.cast_filmography_sort),
-                                options = FILMOGRAPHY_SORTS.map { id ->
-                                    SettingsPickerOption(value = id, title = stringResource(sortLabelRes(id)))
+                                    pickerScope.launch { chipFocusRequester(picker).requestFocusAfterFrames() }
                                 },
-                                selectedValue = sortId,
-                                onOptionSelected = { selected ->
-                                    sortId = selected
-                                    openPicker = null
-                                    pickerScope.launch { sortChipFocusRequester.requestFocusAfterFrames() }
-                                },
-                                onDismiss = {
-                                    openPicker = null
-                                    pickerScope.launch { sortChipFocusRequester.requestFocusAfterFrames() }
-                                }
+                                modifier = Modifier.padding(
+                                    start = NuvioTheme.spacing.xxxl,
+                                    end = NuvioTheme.spacing.xxxl,
+                                    top = NuvioTheme.spacing.xs
+                                )
                             )
                         }
                     }
@@ -634,6 +599,70 @@ private fun HeroSection(
                         }
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * WuPlay-style inline picker: a single row of options directly under the chips, focus parks on
+ * the selected one. Horizontal scroll keeps it on one line however many departments exist.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+private fun InlineOptionRow(
+    choices: List<Pair<String, String>>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+    val selectedFocusRequester = remember { FocusRequester() }
+    val focusTarget = selectedIndex.coerceAtLeast(0)
+
+    // Park focus on the current choice, WuPlay style.
+    LaunchedEffect(Unit) {
+        runCatching { listState.scrollToItem(focusTarget) }
+        selectedFocusRequester.requestFocusAfterFrames()
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else when (event.key) {
+                    // Enter picks; Up/Back hand focus back to the chip that opened this row.
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        onSelect(focusTarget)
+                        true
+                    }
+                    Key.DirectionUp, Key.Back -> {
+                        onClose()
+                        true
+                    }
+                    else -> false
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LazyRow(
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+        ) {
+            itemsIndexed(items = choices, key = { _, item -> item.first }) { index, (_, label) ->
+                SourceStatusFilterChip(
+                    name = label,
+                    isSelected = index == selectedIndex,
+                    onClick = { onSelect(index) },
+                    modifier = if (index == focusTarget) {
+                        Modifier.focusRequester(selectedFocusRequester)
+                    } else {
+                        Modifier
+                    }
+                )
             }
         }
     }
