@@ -578,7 +578,7 @@ internal fun CastFilmographySection(
                         name = stringResource(R.string.cast_filmography_role) + " · " +
                             (effectiveDepartment?.let { departmentLabel(it) }
                                 ?: stringResource(R.string.stream_filter_all)),
-                        isSelected = effectiveDepartment != null,
+                        isSelected = false,
                         onClick = { openPicker = ROLE_PICKER },
                         modifier = Modifier.focusRequester(roleChipFocusRequester)
                     )
@@ -641,6 +641,7 @@ internal fun CastFilmographySection(
         } else {
             FilmographyRow(
                 credits = visibleCredits,
+                resetScrollKey = effectiveDepartment to sortId,
                 posterCardStyle = filmographyPosterStyle,
                 firstItemFocusRequester = firstPosterFocusRequester,
                 restoreItemId = pendingRestoreItemId,
@@ -717,8 +718,7 @@ private fun InlineOptionPanel(
                         else Modifier
                     ),
                 colors = CardDefaults.colors(
-                    containerColor = if (isSelected) NuvioTheme.colors.FocusBackground.copy(alpha = 0.55f)
-                    else Color.Transparent,
+                    containerColor = if (isSelected) NuvioTheme.colors.SurfaceVariant else Color.Transparent,
                     focusedContainerColor = NuvioTheme.colors.FocusBackground
                 ),
                 shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.spacing.sm)),
@@ -726,8 +726,10 @@ private fun InlineOptionPanel(
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isSelected) NuvioTheme.colors.Primary else NuvioTheme.colors.TextPrimary,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                    ),
+                    color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -781,6 +783,7 @@ private fun SectionHeader(
 private fun FilmographyRow(
     credits: List<MetaPreview>,
     posterCardStyle: PosterCardStyle,
+    resetScrollKey: Any? = null,
     firstItemFocusRequester: FocusRequester,
     restoreItemId: String? = null,
     restoreFocusToken: Int = 0,
@@ -794,6 +797,12 @@ private fun FilmographyRow(
     val restoreFocusRequester = remember { FocusRequester() }
     var restorePending by remember { mutableStateOf(false) }
     val lazyListState = rememberLazyListState()
+
+    // A filter change reshuffles the list; without this the row stays scrolled into the middle of
+    // the old order and looks like it is starting from a random card.
+    LaunchedEffect(resetScrollKey) {
+        if (lazyListState.firstVisibleItemIndex != 0) lazyListState.scrollToItem(0)
+    }
 
     LaunchedEffect(restoreFocusToken) {
         if (restoreFocusToken <= 0 || restoreItemId == null) {
