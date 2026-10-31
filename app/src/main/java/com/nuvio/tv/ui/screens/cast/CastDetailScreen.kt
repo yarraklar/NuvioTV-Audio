@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -620,14 +621,15 @@ internal fun CastFilmographySection(
                     openPicker = null
                     pickerScope.launch { chipFocusRequester(picker).requestFocusAfterFrames() }
                 },
-                onClose = {
+                onClose = { openPicker = null },
+                onDismiss = {
                     openPicker = null
                     pickerScope.launch { chipFocusRequester(picker).requestFocusAfterFrames() }
                 },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .zIndex(1f)
-                    .heightIn(max = 240.dp)
+                    .heightIn(max = 232.dp)
                     .padding(end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.xs)
             )
         }
@@ -657,8 +659,9 @@ internal fun CastFilmographySection(
 }
 
 /**
- * WuPlay-style dropdown: a narrow panel under the chips listing the options one per line, with
- * focus parked on the current choice. The poster row stays where it is underneath.
+ * WuPlay-style dropdown: a narrow panel under the chips, one option per line. Up/Down move
+ * inside it, Enter picks, Back closes, and navigating out of it closes it too. It floats over
+ * the poster row, so the cards underneath keep their place.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -667,17 +670,18 @@ private fun InlineOptionPanel(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     onClose: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val selectedFocusRequester = remember { FocusRequester() }
     val focusTarget = selectedIndex.coerceAtLeast(0)
+    var hasHadFocus by remember { mutableStateOf(false) }
 
-    // Keyed on the choices so switching chips while the panel is open re-parks focus.
     LaunchedEffect(choices) { selectedFocusRequester.requestFocusAfterFrames() }
 
     Column(
         modifier = modifier
-            .width(220.dp)
+            .width(240.dp)
             .clip(RoundedCornerShape(NuvioTheme.radii.md))
             .background(NuvioTheme.colors.BackgroundElevated)
             .border(
@@ -685,37 +689,52 @@ private fun InlineOptionPanel(
                 color = NuvioTheme.colors.Border,
                 shape = RoundedCornerShape(NuvioTheme.radii.md)
             )
-            .padding(NuvioTheme.spacing.sm)
+            .padding(NuvioTheme.spacing.xs)
+            .onFocusChanged { state ->
+                // Focus moved away on its own (Down to the posters): just close, do not yank it back.
+                if (state.hasFocus) hasHadFocus = true
+                else if (hasHadFocus) onClose()
+            }
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) {
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                    onDismiss()
+                    true
+                } else {
                     false
-                } else when (event.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        onSelect(focusTarget)
-                        true
-                    }
-                    Key.DirectionUp, Key.Back -> {
-                        onClose()
-                        true
-                    }
-                    else -> false
                 }
             }
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
     ) {
         choices.forEachIndexed { index, (_, label) ->
-            SourceStatusFilterChip(
-                name = label,
-                isSelected = index == selectedIndex,
+            val isSelected = index == selectedIndex
+            Card(
                 onClick = { onSelect(index) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
                         if (index == focusTarget) Modifier.focusRequester(selectedFocusRequester)
                         else Modifier
-                    )
-            )
+                    ),
+                colors = CardDefaults.colors(
+                    containerColor = if (isSelected) NuvioTheme.colors.FocusBackground.copy(alpha = 0.55f)
+                    else Color.Transparent,
+                    focusedContainerColor = NuvioTheme.colors.FocusBackground
+                ),
+                shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.spacing.sm)),
+                scale = CardDefaults.scale(focusedScale = 1f)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isSelected) NuvioTheme.colors.Primary else NuvioTheme.colors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm)
+                )
+            }
         }
     }
 }
