@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
@@ -566,7 +569,7 @@ internal fun CastFilmographySection(
         ) {
             // Both chips sit together on the right edge of the header line.
             Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (departmentOptions.isNotEmpty()) {
@@ -579,6 +582,13 @@ internal fun CastFilmographySection(
                         modifier = Modifier.focusRequester(roleChipFocusRequester)
                     )
                 }
+                if (departmentOptions.isNotEmpty()) {
+                    Text(
+                        text = "-",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = NuvioTheme.colors.TextTertiary
+                    )
+                }
                 SourceStatusFilterChip(
                     name = stringResource(R.string.cast_filmography_sort) + " · " +
                         stringResource(sortLabelRes(sortId)),
@@ -588,9 +598,12 @@ internal fun CastFilmographySection(
                 )
             }
         }
+        // WuPlay-style: the options drop down as a panel over the poster row, so the cards stay
+        // exactly where they were and nothing gets pushed off a 540dp screen.
+        Box {
         if (openPicker != null) {
             val picker = openPicker
-            InlineOptionRow(
+            InlineOptionPanel(
                 choices = if (picker == ROLE_PICKER) roleChoices
                 else FILMOGRAPHY_SORTS.map { it to stringResource(sortLabelRes(it)) },
                 selectedIndex = if (picker == ROLE_PICKER) {
@@ -611,73 +624,76 @@ internal fun CastFilmographySection(
                     openPicker = null
                     pickerScope.launch { chipFocusRequester(picker).requestFocusAfterFrames() }
                 },
-                modifier = Modifier.padding(
-                    start = NuvioTheme.spacing.xxxl,
-                    end = NuvioTheme.spacing.xxxl,
-                    top = NuvioTheme.spacing.xs
-                )
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .zIndex(1f)
+                    .padding(
+                        start = NuvioTheme.spacing.xxxl,
+                        end = NuvioTheme.spacing.xxxl,
+                        top = NuvioTheme.spacing.sm
+                    )
             )
         }
-        // While the picker is open it takes the poster row's place: on a 540dp screen the hero,
-        // the header and the posters already fill the height.
-        if (openPicker == null) {
-            if (visibleCredits.isEmpty()) {
-                EmptyScreenState(
-                    title = stringResource(R.string.cast_filter_empty),
-                    height = 160.dp
-                )
-            } else {
-                FilmographyRow(
-                    credits = visibleCredits,
-                    posterCardStyle = filmographyPosterStyle,
-                    firstItemFocusRequester = firstPosterFocusRequester,
-                    restoreItemId = pendingRestoreItemId,
-                    restoreFocusToken = restoreFocusToken,
-                    onRestoreFocusHandled = { pendingRestoreItemId = null },
-                    onItemClick = { item ->
-                        pendingRestoreItemId = item.id
-                        onNavigateToDetail(item.id, item.apiType, null)
-                    },
-                    onItemLongPress = onShowOptions,
-                    isItemWatched = isItemWatched
-                )
-            }
+        if (visibleCredits.isEmpty()) {
+            EmptyScreenState(
+                title = stringResource(R.string.cast_filter_empty),
+                height = 160.dp
+            )
+        } else {
+            FilmographyRow(
+                credits = visibleCredits,
+                posterCardStyle = filmographyPosterStyle,
+                firstItemFocusRequester = firstPosterFocusRequester,
+                restoreItemId = pendingRestoreItemId,
+                restoreFocusToken = restoreFocusToken,
+                onRestoreFocusHandled = { pendingRestoreItemId = null },
+                onItemClick = { item ->
+                    pendingRestoreItemId = item.id
+                    onNavigateToDetail(item.id, item.apiType, null)
+                },
+                onItemLongPress = onShowOptions,
+                isItemWatched = isItemWatched
+            )
+        }
         }
     }
 }
 
 /**
- * WuPlay-style inline picker: a single row of options directly under the chips, focus parks on
- * the selected one. Horizontal scroll keeps it on one line however many departments exist.
+ * WuPlay-style inline picker: the options drop in as a panel below the chips, wrapping onto as
+ * many lines as they need, with focus parked on the current choice. The poster row keeps its
+ * place underneath, so opening a picker never makes the cards disappear.
  */
-@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun InlineOptionRow(
+private fun InlineOptionPanel(
     choices: List<Pair<String, String>>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
     val selectedFocusRequester = remember { FocusRequester() }
     val focusTarget = selectedIndex.coerceAtLeast(0)
 
-    // Park focus on the current choice, WuPlay style. Keyed on the choices so switching pickers
-    // while this row is open re-parks instead of leaving focus on a node that just vanished.
-    LaunchedEffect(choices) {
-        runCatching { listState.scrollToItem(focusTarget) }
-        selectedFocusRequester.requestFocusAfterFrames()
-    }
+    // Keyed on the choices so switching chips while the panel is open re-parks focus.
+    LaunchedEffect(choices) { selectedFocusRequester.requestFocusAfterFrames() }
 
-    Row(
+    FlowRow(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(NuvioTheme.radii.md))
+            .background(NuvioTheme.colors.BackgroundElevated)
+            .border(
+                width = NuvioTheme.spacing.hairline,
+                color = NuvioTheme.colors.Border,
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            )
+            .padding(NuvioTheme.spacing.md)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) {
                     false
                 } else when (event.key) {
-                    // Enter picks; Up/Back hand focus back to the chip that opened this row.
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         onSelect(focusTarget)
                         true
@@ -689,24 +705,20 @@ private fun InlineOptionRow(
                     else -> false
                 }
             },
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
     ) {
-        LazyRow(
-            state = listState,
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-        ) {
-            itemsIndexed(items = choices, key = { _, item -> item.first }) { index, (_, label) ->
-                SourceStatusFilterChip(
-                    name = label,
-                    isSelected = index == selectedIndex,
-                    onClick = { onSelect(index) },
-                    modifier = if (index == focusTarget) {
-                        Modifier.focusRequester(selectedFocusRequester)
-                    } else {
-                        Modifier
-                    }
-                )
-            }
+        choices.forEachIndexed { index, (_, label) ->
+            SourceStatusFilterChip(
+                name = label,
+                isSelected = index == selectedIndex,
+                onClick = { onSelect(index) },
+                modifier = if (index == focusTarget) {
+                    Modifier.focusRequester(selectedFocusRequester)
+                } else {
+                    Modifier
+                }
+            )
         }
     }
 }
