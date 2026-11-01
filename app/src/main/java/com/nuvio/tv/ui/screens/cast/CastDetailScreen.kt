@@ -164,6 +164,7 @@ fun CastDetailScreen(
                     CastDetailContent(
                         person = state.personDetail,
                         castFilmographyFilters = castFilmographyFilters,
+                        preferCrew = viewModel.preferCrew,
                         isBiographyExpanded = isBiographyExpanded,
                         onBiographyExpandedChange = { isBiographyExpanded = it },
                         onNavigateToDetail = onNavigateToDetail,
@@ -194,6 +195,7 @@ fun CastDetailScreen(
 private fun CastDetailContent(
     person: PersonDetail,
     castFilmographyFilters: Boolean,
+    preferCrew: Boolean,
     isBiographyExpanded: Boolean,
     onBiographyExpandedChange: (Boolean) -> Unit,
     onNavigateToDetail: (itemId: String, itemType: String, addonBaseUrl: String?) -> Unit,
@@ -260,6 +262,7 @@ private fun CastDetailContent(
                     CastFilmographySection(
                         person = person,
                         filtersEnabled = castFilmographyFilters,
+                        preferCrew = preferCrew,
                         onNavigateToDetail = onNavigateToDetail,
                         onShowOptions = { posterOptions.show(it, null) },
                         posterCardCornerRadiusDp = posterCardCornerRadiusDp,
@@ -543,6 +546,7 @@ private fun HeroSection(
 internal fun CastFilmographySection(
     person: PersonDetail,
     filtersEnabled: Boolean = true,
+    preferCrew: Boolean = false,
     modifier: Modifier = Modifier,
     onNavigateToDetail: (itemId: String, itemType: String, addonBaseUrl: String?) -> Unit = { _, _, _ -> },
     onShowOptions: (MetaPreview) -> Unit = {},
@@ -569,9 +573,9 @@ internal fun CastFilmographySection(
     val maxHeightPx = with(density) { POPOVER_MAX_HEIGHT.roundToPx() }
     var menuMaxHeightPx by remember { mutableIntStateOf(maxHeightPx) }
     val effectiveDepartment = department?.takeIf { d -> departmentOptions.any { it.first == d } }
-    val visibleCredits = remember(allCredits, effectiveDepartment, sortId, filtersEnabled) {
+    val visibleCredits = remember(allCredits, effectiveDepartment, sortId, filtersEnabled, preferCrew) {
         if (filtersEnabled) allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
-        else allCredits.stockFilmography()
+        else allCredits.stockFilmography(preferCrew)
     }
     val filmographyPosterStyle = remember(posterCardCornerRadiusDp) {
         PosterCardStyle(

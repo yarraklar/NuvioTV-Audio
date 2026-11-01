@@ -41,6 +41,9 @@ class CastDetailViewModel @Inject constructor(
     val watchedMovieIds: StateFlow<Set<String>> = _watchedMovieIds.asStateFlow()
     val watchedSeriesIds: StateFlow<Set<String>> = watchedSeriesStateHolder.fullyWatchedSeriesIds
 
+    /** Which filmography the person was opened for; the stock mode has to honour it. */
+    val preferCrew: Boolean = savedStateHandle.get<Boolean>("preferCrew") ?: false
+
     val castFilmographyFilters: StateFlow<Boolean> = layoutPreferenceDataStore.castFilmographyFilters
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 

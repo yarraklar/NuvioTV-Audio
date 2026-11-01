@@ -55,13 +55,28 @@ private fun releaseYearSortKey(releaseInfo: String?): Int =
     releaseInfo?.trim()?.take(4)?.toIntOrNull() ?: 0
 
 /**
- * Pre-port Nuvio behaviour: one list of the titles the person actually appears in, newest first,
- * cast-only unless they have no acting credits at all (then it is a crew filmography).
+ * Pre-port Nuvio behaviour, reproduced exactly from the merged list:
+ * - crew rows = titles with a crew credit (an unmapped job leaves `departments` empty),
+ *   cast rows = titles with an Acting/Self credit; a title can be both,
+ * - `preferCrew` picks the crew list, falling back to cast when the crew list is empty,
+ *   and the other way round for the cast list (this is what the old service `when` did),
+ * - poster-less rows are dropped (the old mappers required `posterPath`),
+ * - distinct by bare id, newest release year first.
  */
-fun List<MetaPreview>.stockFilmography(): List<MetaPreview> {
-    val performed = filter { credit ->
+fun List<MetaPreview>.stockFilmography(preferCrew: Boolean): List<MetaPreview> {
+    val crewRows = filter { credit ->
+        credit.departments.isEmpty() || credit.departments.any { it != "Acting" && it != "Self" }
+    }
+    val castRows = filter { credit ->
         credit.departments.any { it == "Acting" || it == "Self" }
     }
-    val list = performed.ifEmpty { this }
-    return list.distinctBy { it.id }.sortedByDescending { releaseYearSortKey(it.releaseInfo) }
+    val chosen = if (preferCrew) {
+        crewRows.ifEmpty { castRows }
+    } else {
+        castRows.ifEmpty { crewRows }
+    }
+    return chosen
+        .filter { it.poster != null }
+        .distinctBy { it.id }
+        .sortedByDescending { releaseYearSortKey(it.releaseInfo) }
 }

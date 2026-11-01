@@ -16,12 +16,13 @@ class FilmographyUtilsTest {
         departments: List<String>,
         popularity: Double? = null,
         rating: Float? = null,
-        released: String? = null
+        released: String? = null,
+        poster: String? = "https://image/p.jpg"
     ) = MetaPreview(
         id = id,
         type = ContentType.MOVIE,
         name = id,
-        poster = null,
+        poster = poster,
         posterShape = PosterShape.POSTER,
         background = null,
         logo = null,
@@ -106,7 +107,7 @@ class FilmographyUtilsTest {
     }
 
     @Test
-    fun `stockFilmography keeps performed titles newest first`() {
+    fun `stockFilmography cast mode keeps performed titles newest first`() {
         val credits = listOf(
             credit("old", listOf("Acting")).copy(releaseInfo = "1990"),
             credit("new", listOf("Acting")).copy(releaseInfo = "2020"),
@@ -116,17 +117,41 @@ class FilmographyUtilsTest {
 
         assertEquals(
             listOf("new", "self", "old"),
-            credits.stockFilmography().map { it.id }
+            credits.stockFilmography(preferCrew = false).map { it.id }
         )
     }
 
     @Test
-    fun `stockFilmography falls back to crew when the person never acted`() {
+    fun `stockFilmography crew mode keeps crew titles and falls back to cast`() {
         val credits = listOf(
+            credit("acted", listOf("Acting")).copy(releaseInfo = "1990"),
             credit("directed", listOf("Directing")).copy(releaseInfo = "2030"),
-            credit("produced", listOf("Production")).copy(releaseInfo = "1999")
+            credit("edited", emptyList()).copy(releaseInfo = "2010")
         )
 
-        assertEquals(listOf("directed", "produced"), credits.stockFilmography().map { it.id })
+        // preferCrew: crew list wins, newest first.
+        assertEquals(
+            listOf("directed", "edited"),
+            credits.stockFilmography(preferCrew = true).map { it.id }
+        )
+        // No crew at all -> the old service fell back to the cast list.
+        val castOnly = listOf(credit("acted", listOf("Acting")).copy(releaseInfo = "1990"))
+        assertEquals(
+            listOf("acted"),
+            castOnly.stockFilmography(preferCrew = true).map { it.id }
+        )
+    }
+
+    @Test
+    fun `stockFilmography drops poster-less rows like the old mappers`() {
+        val credits = listOf(
+            credit("withPoster", listOf("Acting")),
+            credit("noPoster", listOf("Acting"), poster = null)
+        )
+
+        assertEquals(
+            listOf("withPoster"),
+            credits.stockFilmography(preferCrew = false).map { it.id }
+        )
     }
 }
