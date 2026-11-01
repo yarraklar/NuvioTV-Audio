@@ -915,8 +915,15 @@ private fun FilmographyRow(
 
     // A filter change reshuffles the list; without this the row stays scrolled into the middle of
     // the old order and looks like it is starting from a random card.
+    // Only an actual filter change may reset it: this effect also runs when the screen is rebuilt
+    // on the way back from a detail page, and resetting then threw away the restored scroll offset
+    // so focus fell back to the first card.
+    var lastResetKey by remember { mutableStateOf(resetScrollKey) }
     LaunchedEffect(resetScrollKey) {
-        if (lazyListState.firstVisibleItemIndex != 0) lazyListState.scrollToItem(0)
+        if (resetScrollKey != lastResetKey) {
+            lastResetKey = resetScrollKey
+            lazyListState.scrollToItem(0)
+        }
     }
 
     LaunchedEffect(restoreFocusToken) {
