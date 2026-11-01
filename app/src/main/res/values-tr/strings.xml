@@ -1044,6 +1044,8 @@
     <string name="layout_cw_enabled_sub">Ana ekranda İzlemeye Devam Et satırını gösterir.</string>
     <string name="layout_use_episode_thumbnails_cw">İzlemeye Devam Et\'de bölüm küçük resimleri kullan</string>
     <string name="layout_use_episode_thumbnails_cw_sub">Varsayılan görsel olarak bölüm küçük resimlerini kullan. Kapatılınca arka plan görseli kullanılır.</string>
+    <string name="layout_cast_filmography_filters">Kişi sayfalarında Rol ve Sıralama</string>
+    <string name="layout_cast_filmography_filters_sub">Açık: kişinin filmografisini role göre süz, sıralamayı seç. Kapalı: Nuvio’nun orijinal filmografi görünümü.</string>
     <string name="layout_blur_unwatched">İzlenmemiş Bölümleri Bulanıklaştır</string>
     <string name="layout_blur_unwatched_sub">Spoiler önlemek için bölüm resimlerini izlenene kadar bulanık tutar.</string>
     <string name="layout_episode_options_overlay">Bölüm Seçenekleri Katmanı</string>

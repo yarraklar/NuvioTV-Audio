@@ -49,3 +49,19 @@ fun List<MetaPreview>.filterAndSortFilmography(department: String?, sortId: Stri
             else -> list.sortedByDescending { it.popularity ?: 0.0 }
         }
     }
+
+/** Release year used by the stock Nuvio ordering (newest first). */
+private fun releaseYearSortKey(releaseInfo: String?): Int =
+    releaseInfo?.trim()?.take(4)?.toIntOrNull() ?: 0
+
+/**
+ * Pre-port Nuvio behaviour: one list of the titles the person actually appears in, newest first,
+ * cast-only unless they have no acting credits at all (then it is a crew filmography).
+ */
+fun List<MetaPreview>.stockFilmography(): List<MetaPreview> {
+    val performed = filter { credit ->
+        credit.departments.any { it == "Acting" || it == "Self" }
+    }
+    val list = performed.ifEmpty { this }
+    return list.distinctBy { it.id }.sortedByDescending { releaseYearSortKey(it.releaseInfo) }
+}

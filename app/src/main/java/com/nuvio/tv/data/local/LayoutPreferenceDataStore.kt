@@ -103,6 +103,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val cardDepthCastEnabledKey = booleanPreferencesKey("card_depth_cast_enabled")
     private val cardDepthTrailersEnabledKey = booleanPreferencesKey("card_depth_trailers_enabled")
     private val blurUnwatchedEpisodesKey = booleanPreferencesKey("blur_unwatched_episodes")
+    private val castFilmographyFiltersKey = booleanPreferencesKey("cast_filmography_filters")
     private val startupSplashEnabledKey = booleanPreferencesKey("startup_splash_enabled")
     private val episodeOptionsOverlayStyleKey = stringPreferencesKey("episode_options_overlay_style")
     private val homeImdbRatingsVisibilityKey = stringPreferencesKey("home_imdb_ratings_visibility")
@@ -337,6 +338,11 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     val blurUnwatchedEpisodes: Flow<Boolean> = profileFlow { prefs ->
         prefs[blurUnwatchedEpisodesKey] ?: false
+    }
+
+    /** Role/Sort controls on the person screen; off reproduces the stock Nuvio filmography. */
+    val castFilmographyFilters: Flow<Boolean> = profileFlow { prefs ->
+        prefs[castFilmographyFiltersKey] ?: true
     }
 
     val startupSplashEnabled: Flow<Boolean> = profileFlow { prefs ->
@@ -694,6 +700,12 @@ class LayoutPreferenceDataStore @Inject constructor(
     suspend fun setBlurUnwatchedEpisodes(enabled: Boolean) {
         store().edit { prefs ->
             prefs[blurUnwatchedEpisodesKey] = enabled
+        }
+    }
+
+    suspend fun setCastFilmographyFilters(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[castFilmographyFiltersKey] = enabled
         }
     }
 

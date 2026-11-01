@@ -103,6 +103,7 @@ import com.nuvio.tv.core.util.SORT_RELEASED
 import com.nuvio.tv.core.util.defaultDepartment
 import com.nuvio.tv.core.util.departmentCounts
 import com.nuvio.tv.core.util.filterAndSortFilmography
+import com.nuvio.tv.core.util.stockFilmography
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PersonDetail
 import com.nuvio.tv.ui.components.EmptyScreenState
@@ -128,6 +129,7 @@ fun CastDetailScreen(
     onNavigateToDetail: (itemId: String, itemType: String, addonBaseUrl: String?) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val castFilmographyFilters by viewModel.castFilmographyFilters.collectAsState()
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
     val watchedSeriesIds by viewModel.watchedSeriesIds.collectAsState()
     var isBiographyExpanded by rememberSaveable(viewModel.personId) { mutableStateOf(false) }
@@ -161,6 +163,7 @@ fun CastDetailScreen(
                 is CastDetailUiState.Success -> {
                     CastDetailContent(
                         person = state.personDetail,
+                        castFilmographyFilters = castFilmographyFilters,
                         isBiographyExpanded = isBiographyExpanded,
                         onBiographyExpandedChange = { isBiographyExpanded = it },
                         onNavigateToDetail = onNavigateToDetail,
@@ -190,6 +193,7 @@ fun CastDetailScreen(
 @Composable
 private fun CastDetailContent(
     person: PersonDetail,
+    castFilmographyFilters: Boolean,
     isBiographyExpanded: Boolean,
     onBiographyExpandedChange: (Boolean) -> Unit,
     onNavigateToDetail: (itemId: String, itemType: String, addonBaseUrl: String?) -> Unit,
@@ -255,6 +259,7 @@ private fun CastDetailContent(
                 ) {
                     CastFilmographySection(
                         person = person,
+                        filtersEnabled = castFilmographyFilters,
                         onNavigateToDetail = onNavigateToDetail,
                         onShowOptions = { posterOptions.show(it, null) },
                         posterCardCornerRadiusDp = posterCardCornerRadiusDp,
@@ -537,6 +542,7 @@ private fun HeroSection(
 @Composable
 internal fun CastFilmographySection(
     person: PersonDetail,
+    filtersEnabled: Boolean = true,
     modifier: Modifier = Modifier,
     onNavigateToDetail: (itemId: String, itemType: String, addonBaseUrl: String?) -> Unit = { _, _, _ -> },
     onShowOptions: (MetaPreview) -> Unit = {},
@@ -563,8 +569,9 @@ internal fun CastFilmographySection(
     val maxHeightPx = with(density) { POPOVER_MAX_HEIGHT.roundToPx() }
     var menuMaxHeightPx by remember { mutableIntStateOf(maxHeightPx) }
     val effectiveDepartment = department?.takeIf { d -> departmentOptions.any { it.first == d } }
-    val visibleCredits = remember(allCredits, effectiveDepartment, sortId) {
-        allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
+    val visibleCredits = remember(allCredits, effectiveDepartment, sortId, filtersEnabled) {
+        if (filtersEnabled) allCredits.filterAndSortFilmography(effectiveDepartment, sortId)
+        else allCredits.stockFilmography()
     }
     val filmographyPosterStyle = remember(posterCardCornerRadiusDp) {
         PosterCardStyle(
@@ -617,6 +624,7 @@ internal fun CastFilmographySection(
             title = stringResource(R.string.cast_detail_filmography),
             count = visibleCredits.size
         ) {
+            if (!filtersEnabled) return@SectionHeader
             // Both chips sit together on the right edge of the header line.
             Row(
                 modifier = Modifier.height(CHIP_ROW_HEIGHT),
@@ -661,7 +669,7 @@ internal fun CastFilmographySection(
         } else {
             FilmographyRow(
                 credits = visibleCredits,
-                resetScrollKey = effectiveDepartment to sortId,
+                resetScrollKey = if (filtersEnabled) effectiveDepartment to sortId else null,
                 posterCardStyle = filmographyPosterStyle,
                 firstItemFocusRequester = firstPosterFocusRequester,
                 restoreItemId = pendingRestoreItemId,
@@ -677,7 +685,7 @@ internal fun CastFilmographySection(
         }
         }
         // The options drop straight out of the pressed chip, over the posters. Nothing moves.
-        if (openPicker != null) {
+        if (filtersEnabled && openPicker != null) {
             val picker = openPicker
             val chipCoords = if (picker == ROLE_PICKER) roleChipCoords else sortChipCoords
             InlineOptionPanel(

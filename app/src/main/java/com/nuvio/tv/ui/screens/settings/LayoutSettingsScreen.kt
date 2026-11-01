@@ -549,6 +549,18 @@ fun LayoutSettingsContent(
                         onFocused = { focusedSection = LayoutSettingsSection.DETAIL_PAGE }
                     )
 
+                    CompactToggleRow(
+                        title = stringResource(R.string.layout_cast_filmography_filters),
+                        subtitle = stringResource(R.string.layout_cast_filmography_filters_sub),
+                        checked = uiState.castFilmographyFilters,
+                        onToggle = {
+                            viewModel.onEvent(
+                                LayoutSettingsEvent.SetCastFilmographyFilters(!uiState.castFilmographyFilters)
+                            )
+                        },
+                        onFocused = { focusedSection = LayoutSettingsSection.DETAIL_PAGE }
+                    )
+
                     SettingsActionRow(
                         title = stringResource(R.string.layout_episode_ratings),
                         subtitle = stringResource(R.string.layout_episode_ratings_sub),

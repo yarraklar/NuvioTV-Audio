@@ -104,4 +104,29 @@ class FilmographyUtilsTest {
         )
         assertTrue(credits.filterAndSortFilmography("acting", SORT_POPULARITY).isEmpty())
     }
+
+    @Test
+    fun `stockFilmography keeps performed titles newest first`() {
+        val credits = listOf(
+            credit("old", listOf("Acting")).copy(releaseInfo = "1990"),
+            credit("new", listOf("Acting")).copy(releaseInfo = "2020"),
+            credit("directed", listOf("Directing")).copy(releaseInfo = "2030"),
+            credit("self", listOf("Self")).copy(releaseInfo = "2005")
+        )
+
+        assertEquals(
+            listOf("new", "self", "old"),
+            credits.stockFilmography().map { it.id }
+        )
+    }
+
+    @Test
+    fun `stockFilmography falls back to crew when the person never acted`() {
+        val credits = listOf(
+            credit("directed", listOf("Directing")).copy(releaseInfo = "2030"),
+            credit("produced", listOf("Production")).copy(releaseInfo = "1999")
+        )
+
+        assertEquals(listOf("directed", "produced"), credits.stockFilmography().map { it.id })
+    }
 }
