@@ -717,9 +717,13 @@ internal fun CastFilmographySection(
                             // Always opens downward, like WuPlay; the panel shrinks to the room left
                             // below the chip and scrolls inside instead of flipping over the chip.
                             val belowY = (p.y + chip.size.height).toInt() + gap
-                            val maxX = root.size.width - POPOVER_WIDTH.roundToPx() - margin
+                            // Centred on the chip, not left-aligned to it: the menu is wider than the
+                            // chip, so aligning to its edge made the panel look shifted right.
+                            val panelWidth = POPOVER_WIDTH.roundToPx()
+                            val centered = (p.x + (chip.size.width - panelWidth) / 2f).toInt()
+                            val maxX = root.size.width - panelWidth - margin
                             IntOffset(
-                                x = p.x.toInt().coerceIn(margin, maxOf(margin, maxX)),
+                                x = centered.coerceIn(margin, maxOf(margin, maxX)),
                                 y = belowY
                             )
                         }
