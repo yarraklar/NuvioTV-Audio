@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.util
 
+import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 
 /** WuPlay's department vocabulary, in chip order. */
@@ -55,28 +56,32 @@ private fun releaseYearSortKey(releaseInfo: String?): Int =
     releaseInfo?.trim()?.take(4)?.toIntOrNull() ?: 0
 
 /**
- * Pre-port Nuvio behaviour, reproduced exactly from the merged list:
- * - crew rows = titles with a crew credit (an unmapped job leaves `departments` empty),
- *   cast rows = titles with an Acting/Self credit; a title can be both,
- * - `preferCrew` picks the crew list, falling back to cast when the crew list is empty,
- *   and the other way round for the cast list (this is what the old service `when` did),
- * - poster-less rows are dropped (the old mappers required `posterPath`),
- * - distinct by bare id, newest release year first.
+ * The pre-port Nuvio filmography, rebuilt from the merged credit list.
+ *
+ * The old service produced four lists (cast/crew x movie/tv), each filtered by media type and a
+ * non-null poster, sorted by vote average, then de-duplicated by TMDB id; `preferCrew` chose per
+ * media type with the empty side as fallback. The screen then concatenated movie + tv, de-duped by
+ * id and sorted by release year. Everything below mirrors that chain in the same order, which is
+ * why `crewCredit` exists on the model: a title the person both acted in and worked on appears in
+ * both source lists, and the old code de-duped them per media type before merging.
  */
 fun List<MetaPreview>.stockFilmography(preferCrew: Boolean): List<MetaPreview> {
-    val crewRows = filter { credit ->
-        credit.departments.isEmpty() || credit.departments.any { it != "Acting" && it != "Self" }
+    fun List<MetaPreview>.byMediaType(isSeries: Boolean) = filter {
+        (it.type == ContentType.SERIES) == isSeries && it.poster != null
+    }.sortedByDescending { it.imdbRating ?: 0f }
+        .distinctBy { it.id }
+
+    fun pick(isSeries: Boolean): List<MetaPreview> {
+        val cast = byMediaType(isSeries).filter { it.castCredit }
+        val crew = byMediaType(isSeries).filter { it.crewCredit }
+        return when {
+            preferCrew && crew.isNotEmpty() -> crew
+            cast.isNotEmpty() -> cast
+            else -> crew
+        }
     }
-    val castRows = filter { credit ->
-        credit.departments.any { it == "Acting" || it == "Self" }
-    }
-    val chosen = if (preferCrew) {
-        crewRows.ifEmpty { castRows }
-    } else {
-        castRows.ifEmpty { crewRows }
-    }
-    return chosen
-        .filter { it.poster != null }
+
+    return (pick(isSeries = false) + pick(isSeries = true))
         .distinctBy { it.id }
         .sortedByDescending { releaseYearSortKey(it.releaseInfo) }
 }

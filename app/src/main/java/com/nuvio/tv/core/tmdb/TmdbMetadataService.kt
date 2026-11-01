@@ -1392,7 +1392,10 @@ class TmdbMetadataService(
         crew.forEach { row ->
             val existing = byId[row.id]
             byId[row.id] = if (existing == null) row
-            else existing.copy(departments = (existing.departments + row.departments).distinct())
+            else existing.copy(
+                departments = (existing.departments + row.departments).distinct(),
+                crewCredit = true
+            )
         }
         return byId.values.toList()
     }
@@ -1429,6 +1432,7 @@ class TmdbMetadataService(
                     imdbRating = credit.voteAverage?.toFloat(),
                     popularity = credit.popularity,
                     departments = listOf(if (isSelfCharacter(credit.character)) "Self" else "Acting"),
+                    castCredit = true,
                     genres = emptyList()
                 )
             }
@@ -1466,6 +1470,7 @@ class TmdbMetadataService(
                     imdbRating = credit.voteAverage?.toFloat(),
                     popularity = credit.popularity,
                     departments = departmentsFor(credit.job),
+                    crewCredit = true,
                     genres = emptyList()
                 )
             }
@@ -1503,6 +1508,7 @@ class TmdbMetadataService(
                     imdbRating = credit.voteAverage?.toFloat(),
                     popularity = credit.popularity,
                     departments = listOf(if (isSelfCharacter(credit.character)) "Self" else "Acting"),
+                    castCredit = true,
                     genres = emptyList()
                 )
             }
@@ -1540,6 +1546,7 @@ class TmdbMetadataService(
                     imdbRating = credit.voteAverage?.toFloat(),
                     popularity = credit.popularity,
                     departments = departmentsFor(credit.job),
+                    crewCredit = true,
                     genres = emptyList()
                 )
             }

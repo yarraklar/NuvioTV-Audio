@@ -17,10 +17,13 @@ class FilmographyUtilsTest {
         popularity: Double? = null,
         rating: Float? = null,
         released: String? = null,
-        poster: String? = "https://image/p.jpg"
+        poster: String? = "https://image/p.jpg",
+        crewCredit: Boolean = false,
+        castCredit: Boolean = true,
+        type: ContentType = ContentType.MOVIE
     ) = MetaPreview(
         id = id,
-        type = ContentType.MOVIE,
+        type = type,
         name = id,
         poster = poster,
         posterShape = PosterShape.POSTER,
@@ -32,7 +35,9 @@ class FilmographyUtilsTest {
         genres = emptyList(),
         released = released,
         popularity = popularity,
-        departments = departments
+        departments = departments,
+        castCredit = castCredit,
+        crewCredit = crewCredit
     )
 
     @Test
@@ -111,7 +116,7 @@ class FilmographyUtilsTest {
         val credits = listOf(
             credit("old", listOf("Acting")).copy(releaseInfo = "1990"),
             credit("new", listOf("Acting")).copy(releaseInfo = "2020"),
-            credit("directed", listOf("Directing")).copy(releaseInfo = "2030"),
+            credit("directed", listOf("Directing"), crewCredit = true, castCredit = false).copy(releaseInfo = "2030"),
             credit("self", listOf("Self")).copy(releaseInfo = "2005")
         )
 
@@ -125,11 +130,11 @@ class FilmographyUtilsTest {
     fun `stockFilmography crew mode keeps crew titles and falls back to cast`() {
         val credits = listOf(
             credit("acted", listOf("Acting")).copy(releaseInfo = "1990"),
-            credit("directed", listOf("Directing")).copy(releaseInfo = "2030"),
-            credit("edited", emptyList()).copy(releaseInfo = "2010")
+            credit("directed", listOf("Directing"), rating = 6f, crewCredit = true, castCredit = false).copy(releaseInfo = "2030"),
+            credit("edited", emptyList(), rating = 8f, crewCredit = true, castCredit = false).copy(releaseInfo = "2010")
         )
 
-        // preferCrew: crew list wins, newest first.
+        // Crew list wins and keeps the old vote-average order before the final year sort.
         assertEquals(
             listOf("directed", "edited"),
             credits.stockFilmography(preferCrew = true).map { it.id }
@@ -140,6 +145,23 @@ class FilmographyUtilsTest {
             listOf("acted"),
             castOnly.stockFilmography(preferCrew = true).map { it.id }
         )
+    }
+
+    @Test
+    fun `stockFilmography dedupes per media type like the old service`() {
+        // Same title credits the person as both cast and crew: the old code kept one row per list.
+        val credits = listOf(
+            credit("movie", listOf("Acting"), rating = 5f).copy(releaseInfo = "2020"),
+            credit("movie", listOf("Directing"), rating = 9f, crewCredit = true, castCredit = false).copy(
+                releaseInfo = "2020"
+            )
+        )
+
+        assertEquals(
+            listOf("movie"),
+            credits.stockFilmography(preferCrew = false).map { it.id }
+        )
+        assertEquals(1, credits.stockFilmography(preferCrew = true).size)
     }
 
     @Test

@@ -36,7 +36,10 @@ data class MetaPreview(
     val voteCount: Int? = null,
     val sourceAddonBaseUrl: String? = null,
     val popularity: Double? = null,
-    val departments: List<String> = emptyList()
+    val departments: List<String> = emptyList(),
+    /** Which credit lists this title came from on a person page (a title can be both). */
+    val castCredit: Boolean = false,
+    val crewCredit: Boolean = false
 ) {
     val apiType: String
         get() = type.toApiString(rawType)
