@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the 1.0.0 ARM64 release keeps the official native runtime set."""
+"""Verify the 1.1.0 ARM64 release keeps the official native runtime set."""
 
 from pathlib import Path
 import sys
@@ -8,7 +8,6 @@ import zipfile
 
 EXPECTED_NATIVE_LIBS = {
     "libandroidx.graphics.path.so",
-    "libass.so",
     "libasskt.so",
     "libavcodec.so",
     "libavdevice.so",
@@ -27,13 +26,13 @@ EXPECTED_NATIVE_LIBS = {
     "libmediainfo.so",
     "libmpeghJNI.so",
     "libmpv.so",
+    "libnuvio_engine.so",
     "libplayer.so",
     "libquickjs.so",
     "libsentry-android.so",
     "libsentry.so",
     "libswresample.so",
     "libswscale.so",
-    "libtorrserver.so",
     "libxml2.so",
 }
 
