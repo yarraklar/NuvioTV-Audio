@@ -39,7 +39,9 @@ data class MetaPreview(
     val departments: List<String> = emptyList(),
     /** Which credit lists this title came from on a person page (a title can be both). */
     val castCredit: Boolean = false,
-    val crewCredit: Boolean = false
+    val crewCredit: Boolean = false,
+    val mdbListRatings: MDBListRatings? = null,
+    val mdbListRatingOrder: List<String> = MDBListSettings.DEFAULT_RATING_ORDER
 ) {
     val apiType: String
         get() = type.toApiString(rawType)
