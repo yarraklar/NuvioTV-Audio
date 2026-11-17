@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.focusGroup
@@ -259,9 +260,10 @@ fun CommentsSection(
                 .fillMaxWidth()
                 .padding(horizontal = NuvioTheme.spacing.xxxl),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
             ) {
@@ -277,7 +279,9 @@ fun CommentsSection(
                 Text(
                     text = stringResource(R.string.detail_comments_title),
                     style = MaterialTheme.typography.titleLarge,
-                    color = NuvioTheme.colors.TextPrimary
+                    color = NuvioTheme.colors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (showTranslateAllButton) {
@@ -290,6 +294,7 @@ fun CommentsSection(
                     text = translateAllLabel,
                     selected = translationViewModel.translateAllEnabled,
                     focusRequester = translateAllFocusRequester,
+                    compact = true,
                     upFocusRequester = upFocusRequester,
                     downFocusRequester = if (canToggleEpisodeComments) {
                         controlsFocusRequester
@@ -579,17 +584,30 @@ private fun CommentTranslateButton(
     text: String,
     selected: Boolean,
     focusRequester: FocusRequester,
+    compact: Boolean = true,
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
     leftFocusRequester: FocusRequester? = null,
     rightFocusRequester: FocusRequester? = null,
-    containerColor: Color = if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard,
-    contentColor: Color = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+    onPreviewKeyEvent: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null,
+    unselectedContainerColor: Color = NuvioTheme.colors.BackgroundCard,
+    unselectedContentColor: Color = NuvioTheme.colors.TextPrimary,
     onClick: () -> Unit
 ) {
-    Button(
+    val pillShape = RoundedCornerShape(999.dp)
+    val horizontalPadding = if (compact) 12.dp else 16.dp
+    val verticalPadding = if (compact) 5.dp else 9.dp
+    val iconSize = if (compact) 14.dp else 16.dp
+    val textStyle = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
+    val containerColor = if (selected) NuvioTheme.colors.Secondary else unselectedContainerColor
+    val focusedContainerColor = if (selected) NuvioTheme.colors.SecondaryVariant else NuvioTheme.colors.FocusBackground
+    val contentColor = if (selected) NuvioTheme.colors.OnSecondary else unselectedContentColor
+    val focusedContentColor = if (selected) NuvioTheme.colors.OnSecondaryVariant else NuvioTheme.colors.TextPrimary
+
+    Card(
         onClick = onClick,
         modifier = Modifier
+            .widthIn(max = 260.dp)
             .focusRequester(focusRequester)
             .focusProperties {
                 if (upFocusRequester != null) up = upFocusRequester
@@ -597,27 +615,51 @@ private fun CommentTranslateButton(
                 if (leftFocusRequester != null) left = leftFocusRequester
                 if (rightFocusRequester != null) right = rightFocusRequester
             }
+            .then(
+                if (onPreviewKeyEvent != null) Modifier.onPreviewKeyEvent(onPreviewKeyEvent) else Modifier
+            )
             .semantics {
+                role = Role.Button
                 this.selected = selected
             },
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        colors = ButtonDefaults.colors(
+        colors = CardDefaults.colors(
             containerColor = containerColor,
-            contentColor = contentColor
-        )
+            focusedContainerColor = focusedContainerColor,
+            contentColor = contentColor,
+            focusedContentColor = focusedContentColor
+        ),
+        border = CardDefaults.border(
+            border = Border(
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (selected) Color.Transparent else Color.White.copy(alpha = 0.14f)
+                ),
+                shape = pillShape
+            ),
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                shape = pillShape
+            )
+        ),
+        shape = CardDefaults.shape(pillShape),
+        scale = CardDefaults.scale(focusedScale = 1.03f)
     ) {
         Row(
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Translate,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(iconSize)
             )
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelLarge
+                style = textStyle,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1027,10 +1069,10 @@ private fun CommentOverlayContent(
         translationViewModel.ensureTranslatedIfNeeded(review, isSpoilerRevealed)
     }
 
-    val showTranslatedBody = isSpoilerRevealed && isShowingTranslation && translationResult != null
+    val activeTranslation = if (isSpoilerRevealed && isShowingTranslation) translationResult else null
     val commentText = when {
         review.hasSpoilerContent && !isSpoilerRevealed -> stringResource(R.string.detail_comments_spoiler_hidden)
-        showTranslatedBody -> translationResult!!.translatedText
+        activeTranslation != null -> activeTranslation.translatedText
         else -> review.comment
     }
     val commentStyle = readerCommentStyle(commentText.length)
@@ -1043,8 +1085,8 @@ private fun CommentOverlayContent(
         if (review.hasSpoilerContent) add(stringResource(R.string.detail_comments_badge_spoiler))
         review.rating?.let { add(stringResource(R.string.detail_comments_badge_rating, it)) }
         formattedCommentDate?.let { add(it) }
-        if (showTranslatedBody && translationResult != null && !translationResult.isAlreadyInTargetLanguage) {
-            val detectedName = translationResult.detectedSourceLanguage
+        if (activeTranslation != null && !activeTranslation.isAlreadyInTargetLanguage) {
+            val detectedName = activeTranslation.detectedSourceLanguage
                 ?.takeIf { it.isNotBlank() }
                 ?.let { CommentTranslationLanguages.displayName(it) }
             if (detectedName != null) {
@@ -1055,56 +1097,56 @@ private fun CommentOverlayContent(
         }
     }
 
+    val scrollKeyHandler: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = { event ->
+        if (event.type != KeyEventType.KeyDown) {
+            false
+        } else {
+            when {
+                event.key == Key.DirectionDown && commentScrollState.value < commentScrollState.maxValue -> {
+                    coroutineScope.launch {
+                        commentScrollState.animateScrollTo(
+                            (commentScrollState.value + 260).coerceAtMost(commentScrollState.maxValue)
+                        )
+                    }
+                    true
+                }
+                event.key == Key.DirectionUp && commentScrollState.value > 0 -> {
+                    coroutineScope.launch {
+                        commentScrollState.animateScrollTo(
+                            (commentScrollState.value - 260).coerceAtLeast(0)
+                        )
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
     LaunchedEffect(review.id) {
-        mainContentFocusRequester.requestFocus()
         withFrameNanos { }
         commentScrollState.scrollTo(0)
         withFrameNanos { }
         commentScrollState.scrollTo(0)
     }
 
+    LaunchedEffect(review.id, canShowTranslateAction) {
+        if (canShowTranslateAction) {
+            translateButtonFocusRequester.requestFocusAfterFrames(frames = 1)
+        } else {
+            mainContentFocusRequester.requestFocusAfterFrames(frames = 1)
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.detail_comments_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White.copy(alpha = 0.82f)
-            )
-            if (canShowTranslateAction) {
-                val translateActionText = when {
-                    isTranslating -> stringResource(R.string.detail_comments_translating)
-                    isShowingTranslation && translationFailed -> stringResource(R.string.detail_comments_translate_retry)
-                    isShowingTranslation -> stringResource(R.string.detail_comments_show_original)
-                    else -> stringResource(R.string.detail_comments_translate)
-                }
-                CommentTranslateButton(
-                    text = translateActionText,
-                    selected = isShowingTranslation && !translationFailed,
-                    focusRequester = translateButtonFocusRequester,
-                    upFocusRequester = primaryFocusRequester,
-                    downFocusRequester = mainContentFocusRequester,
-                    leftFocusRequester = FocusRequester.Cancel,
-                    rightFocusRequester = FocusRequester.Cancel,
-                    containerColor = if (isShowingTranslation && !translationFailed) {
-                        NuvioTheme.colors.Secondary
-                    } else {
-                        Color.White.copy(alpha = 0.14f)
-                    },
-                    contentColor = if (isShowingTranslation && !translationFailed) {
-                        NuvioTheme.colors.OnSecondary
-                    } else {
-                        Color.White
-                    },
-                    onClick = { translationViewModel.toggleSingleComment(review, isSpoilerRevealed) }
-                )
-            }
-        }
+        Text(
+            text = stringResource(R.string.detail_comments_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White.copy(alpha = 0.82f)
+        )
 
         Column(
             modifier = Modifier
@@ -1144,32 +1186,18 @@ private fun CommentOverlayContent(
                     // as its name rather than being an unnamed focus stop.
                     .semantics { contentDescription = commentText }
                     .focusProperties {
-                        up = if (canShowTranslateAction) {
+                        up = primaryFocusRequester
+                        down = if (canShowTranslateAction) {
                             translateButtonFocusRequester
                         } else {
-                            primaryFocusRequester
+                            FocusRequester.Cancel
                         }
                     }
                     .onPreviewKeyEvent { event ->
                         when {
-                            event.type != KeyEventType.KeyDown -> false
-                            event.key == Key.DirectionDown && commentScrollState.value < commentScrollState.maxValue -> {
-                                coroutineScope.launch {
-                                    commentScrollState.animateScrollTo(
-                                        (commentScrollState.value + 260).coerceAtMost(commentScrollState.maxValue)
-                                    )
-                                }
-                                true
-                            }
-                            event.key == Key.DirectionUp && commentScrollState.value > 0 -> {
-                                coroutineScope.launch {
-                                    commentScrollState.animateScrollTo(
-                                        (commentScrollState.value - 260).coerceAtLeast(0)
-                                    )
-                                }
-                                true
-                            }
-                            !isSpoilerRevealed && (
+                            scrollKeyHandler(event) -> true
+                            event.type == KeyEventType.KeyDown &&
+                                !isSpoilerRevealed && (
                                 event.key == Key.DirectionCenter ||
                                     event.key == Key.Enter ||
                                     event.key == Key.NumPadEnter
@@ -1190,33 +1218,64 @@ private fun CommentOverlayContent(
                 )
             }
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
             ) {
-                Text(
-                    text = stringResource(R.string.detail_comments_likes, review.likes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.56f)
-                )
-                if (isShowingTranslation && translationFailed && isSpoilerRevealed) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = stringResource(R.string.detail_comments_translate_error),
+                        text = stringResource(R.string.detail_comments_likes, review.likes),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = NuvioTheme.colors.Warning
+                        color = Color.White.copy(alpha = 0.56f)
                     )
+                    if (isShowingTranslation && translationFailed && isSpoilerRevealed) {
+                        Text(
+                            text = stringResource(R.string.detail_comments_translate_error),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NuvioTheme.colors.Warning
+                        )
+                    }
+                    if (review.hasSpoilerContent && !isSpoilerRevealed) {
+                        Text(
+                            text = stringResource(R.string.detail_comments_reveal_spoiler_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.62f)
+                        )
+                    }
+                    if (isLoadingNext) {
+                        Text(
+                            text = "...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.42f)
+                        )
+                    }
                 }
-                if (review.hasSpoilerContent && !isSpoilerRevealed) {
-                    Text(
-                        text = stringResource(R.string.detail_comments_reveal_spoiler_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.62f)
-                    )
-                }
-                if (isLoadingNext) {
-                    Text(
-                        text = "...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.42f)
+                if (canShowTranslateAction) {
+                    val translateActionText = when {
+                        isTranslating -> stringResource(R.string.detail_comments_translating)
+                        isShowingTranslation && translationFailed -> stringResource(R.string.detail_comments_translate_retry)
+                        isShowingTranslation -> stringResource(R.string.detail_comments_show_original)
+                        else -> stringResource(R.string.detail_comments_translate)
+                    }
+                    CommentTranslateButton(
+                        text = translateActionText,
+                        selected = isShowingTranslation && !translationFailed,
+                        focusRequester = translateButtonFocusRequester,
+                        compact = false,
+                        upFocusRequester = FocusRequester.Cancel,
+                        downFocusRequester = FocusRequester.Cancel,
+                        leftFocusRequester = FocusRequester.Cancel,
+                        rightFocusRequester = FocusRequester.Cancel,
+                        onPreviewKeyEvent = scrollKeyHandler,
+                        unselectedContainerColor = Color.White.copy(alpha = 0.14f),
+                        unselectedContentColor = Color.White,
+                        onClick = { translationViewModel.toggleSingleComment(review, isSpoilerRevealed) }
                     )
                 }
             }
