@@ -3,8 +3,8 @@ package com.nuvio.tv.ui.sidebar
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -89,7 +90,6 @@ internal fun ThemedSidebarScaffold(
     val sidebarHazeState = remember { HazeState() }
 
     var isExpanded by remember { mutableStateOf(false) }
-    var pendingContentFocusTransfer by remember { mutableStateOf(false) }
     var pendingSidebarFocusRequest by remember { mutableStateOf(false) }
     var focusSettled by remember { mutableStateOf(true) }
 
@@ -105,9 +105,15 @@ internal fun ThemedSidebarScaffold(
     }
 
     val closeSidebar: () -> Unit = {
-        isExpanded = false
+        pendingSidebarFocusRequest = false
         focusSettled = true
-        pendingContentFocusTransfer = true
+        // Transfer focus back to the restored content item BEFORE clearing isExpanded so Compose
+        // does not drop focus to the topmost cached row on frame 0 when sidebar items disable focus.
+        val landed = runCatching { contentFocusRequester.requestFocus() }.getOrDefault(false)
+        if (!landed) {
+            focusManager.moveFocus(if (isRtl) FocusDirection.Left else FocusDirection.Right)
+        }
+        isExpanded = false
     }
 
     BackHandler(enabled = showSidebar && !isExpanded) {
@@ -117,21 +123,6 @@ internal fun ThemedSidebarScaffold(
     BackHandler(enabled = showSidebar && isExpanded) {
         if (longPressBackHeld.value) return@BackHandler
         onExitApp()
-    }
-
-    LaunchedEffect(isExpanded, pendingContentFocusTransfer, showSidebar) {
-        if (!pendingContentFocusTransfer || isExpanded) {
-            return@LaunchedEffect
-        }
-        repeat(2) { withFrameNanos { } }
-        val landed = runCatching {
-            contentFocusRequester.requestFocus()
-            true
-        }.getOrDefault(false)
-        if (!landed) {
-            focusManager.moveFocus(if (isRtl) FocusDirection.Left else FocusDirection.Right)
-        }
-        pendingContentFocusTransfer = false
     }
 
     LaunchedEffect(isExpanded, selectedDrawerRoute, showSidebar, pendingSidebarFocusRequest) {
@@ -195,15 +186,23 @@ internal fun ThemedSidebarScaffold(
         if (expanded) 1f else 0f
     }
 
+    val railVisibility by animateFloatAsState(
+        targetValue = if (showSidebar) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = NuvioMotion.tokens.durations.medium,
+            easing = BlueprintTransitionEasing
+        ),
+        label = "themedSidebarRailVisibility"
+    )
     val collapsedContentPadding = when (sidebarTheme) {
         SidebarTheme.DEFAULT, SidebarTheme.THEME_1 -> ThemeOneCollapsedWidth
     }
-    val contentStartPadding by animateDpAsState(
-        targetValue = if (showSidebar && !sidebarCollapsed) collapsedContentPadding else NuvioTheme.spacing.none,
-        animationSpec = tween(NuvioMotion.tokens.durations.medium),
-        label = "themedSidebarContentStartPadding"
-    )
-    val shouldApplySidebarHaze = showSidebar && sidebarBlurEnabled
+    val contentStartPadding = if (!sidebarCollapsed) {
+        collapsedContentPadding * railVisibility
+    } else {
+        NuvioTheme.spacing.none
+    }
+    val shouldApplySidebarHaze = (showSidebar || railVisibility > 0.005f) && sidebarBlurEnabled
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Background content stays fixed (scale = 1f, translationX = 0f) when sidebar opens/closes.
@@ -289,13 +288,23 @@ internal fun ThemedSidebarScaffold(
             )
         }
 
-        if (showSidebar) {
-            Box(modifier = Modifier.align(Alignment.TopStart)) {
+        if (showSidebar || (!sidebarCollapsed && railVisibility > 0.005f) || expandProgress > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .graphicsLayer {
+                        if (!sidebarCollapsed && railVisibility < 0.999f) {
+                            val railOffsetPx = collapsedContentPadding.toPx() * (1f - railVisibility)
+                            translationX = if (isRtl) railOffsetPx else -railOffsetPx
+                            alpha = railVisibility.coerceIn(0f, 1f)
+                        }
+                    }
+            ) {
                 when (sidebarTheme) {
                     SidebarTheme.THEME_1, SidebarTheme.DEFAULT -> SidebarThemeOnePanel(
                         drawerItems = drawerItems,
                         selectedDrawerRoute = selectedDrawerRoute,
-                        isExpanded = isExpanded,
+                        isExpanded = showSidebar && isExpanded,
                         expandProgress = expandProgress,
                         labelAlpha = labelAlpha,
                         sidebarCollapsed = sidebarCollapsed,
@@ -326,8 +335,11 @@ internal fun ThemedSidebarScaffold(
                                 currentRoute = currentRoute,
                                 targetRoute = targetRoute
                             )
-                            isExpanded = false
-                            pendingContentFocusTransfer = currentRoute == targetRoute
+                            if (currentRoute == targetRoute) {
+                                closeSidebar()
+                            } else {
+                                isExpanded = false
+                            }
                         }
                     )
                 }

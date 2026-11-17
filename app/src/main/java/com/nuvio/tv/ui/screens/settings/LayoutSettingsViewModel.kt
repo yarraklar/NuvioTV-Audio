@@ -50,7 +50,7 @@ data class LayoutSettingsUiState(
     val sidebarCollapsedByDefault: Boolean = false,
     val modernSidebarEnabled: Boolean = false,
     val modernSidebarBlurEnabled: Boolean = false,
-    val sidebarTheme: SidebarTheme = SidebarTheme.DEFAULT,
+    val sidebarTheme: SidebarTheme = SidebarTheme.default,
     val sidebarThemeBlurEnabled: Boolean = true,
     val modernLandscapePostersEnabled: Boolean = false,
     val modernHeroFullScreenBackdropEnabled: Boolean = false,

@@ -1,14 +1,15 @@
 package com.nuvio.tv.ui.sidebar
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -52,7 +54,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.compose.ui.util.lerp
 import androidx.tv.material3.Text
 import com.nuvio.tv.DrawerItem
 import com.nuvio.tv.DrawerItemIcon
@@ -84,7 +82,6 @@ private val ThemeOneExpandedCorner = 22.dp
 
 private enum class ThemeOneFocusZone { NONE, SEARCH, MIDDLE, PROFILE, SETTINGS }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun SidebarThemeOnePanel(
     drawerItems: List<DrawerItem>,
@@ -427,7 +424,105 @@ internal fun SidebarThemeOnePanel(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ThemeOneSelectableSurface(
+    shape: Shape,
+    restingBackground: Color,
+    restingBorderColor: Color,
+    restingBorderWidth: Dp,
+    selected: Boolean,
+    expanded: Boolean,
+    focusSettled: Boolean,
+    role: Role,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.(focusAlpha: Float) -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    var isFocused by remember { mutableStateOf(false) }
+    val canFocus = expanded && (focusSettled || selected)
+    val showFocused = expanded && isFocused
+    val focusAlpha by animateFloatAsState(
+        targetValue = if (showFocused) 1f else 0f,
+        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
+        label = "themeOneFocusAlpha"
+    )
+    val scale = lerp(1f, 1.02f, focusAlpha)
+    val fadingRestAlpha = 1f - focusAlpha
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin.Center
+            }
+            .clip(shape)
+            .then(
+                if (restingBackground.alpha > 0.001f && fadingRestAlpha > 0.001f) {
+                    Modifier.background(
+                        color = restingBackground.copy(alpha = restingBackground.alpha * fadingRestAlpha),
+                        shape = shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (focusAlpha > 0.001f) {
+                    Modifier.background(
+                        color = NuvioTheme.colors.FocusBackground.copy(alpha = focusAlpha),
+                        shape = shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (restingBorderWidth > 0.dp && restingBorderColor.alpha > 0.001f && fadingRestAlpha > 0.001f) {
+                    Modifier.border(
+                        width = restingBorderWidth,
+                        color = restingBorderColor.copy(alpha = restingBorderColor.alpha * fadingRestAlpha),
+                        shape = shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (focusAlpha > 0.001f) {
+                    Modifier.border(
+                        width = 1.5.dp,
+                        color = NuvioTheme.colors.FocusRing.copy(alpha = focusAlpha),
+                        shape = shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .semantics {
+                this.contentDescription = contentDescription
+                if (role == Role.Tab) this.selected = selected
+            }
+            .focusProperties { this.canFocus = canFocus }
+            .onFocusChanged {
+                isFocused = it.hasFocus
+                if (it.hasFocus) onFocused()
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = role,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        content(focusAlpha)
+    }
+}
+
 @Composable
 private fun ThemeOneSearchPill(
     item: DrawerItem,
@@ -440,72 +535,44 @@ private fun ThemeOneSearchPill(
     onFocused: () -> Unit,
     onClick: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val showFocused = expanded && isFocused
     val shape = RoundedCornerShape(lerp(15.dp, 23.dp, expandProgress))
     val width = lerp(46.dp, 192.dp, expandProgress)
     val startOffset = 3.dp
 
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            showFocused -> NuvioTheme.colors.FocusBackground
-            selected -> NuvioTheme.colors.Secondary.copy(alpha = 0.20f)
-            else -> Color.White.copy(alpha = 0.065f)
-        },
-        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.quick),
-        label = "themeOneSearchBg"
-    )
-    val borderStroke = when {
-        showFocused -> BorderStroke(1.5.dp, NuvioTheme.colors.FocusRing)
-        selected -> BorderStroke(1.dp, NuvioTheme.colors.Secondary.copy(alpha = 0.45f))
-        else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.11f))
+    val restingBackground = if (selected) {
+        NuvioTheme.colors.Secondary.copy(alpha = 0.20f)
+    } else {
+        Color.White.copy(alpha = 0.065f)
     }
-    val iconTint = when {
-        showFocused -> Color.White
-        selected -> NuvioTheme.colors.FocusRing
-        else -> Color(0xFFD1D5DB)
+    val restingBorderColor = if (selected) {
+        NuvioTheme.colors.Secondary.copy(alpha = 0.45f)
+    } else {
+        Color.White.copy(alpha = 0.11f)
     }
-    val scale by animateFloatAsState(
-        targetValue = if (showFocused) 1.02f else 1f,
-        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
-        label = "themeOneSearchScale"
-    )
+    val restingIconTint = if (selected) NuvioTheme.colors.FocusRing else Color(0xFFD1D5DB)
+    val restingTextColor = if (selected) Color.White else Color(0xFFE5E7EB)
 
-    Card(
-        onClick = onClick,
+    ThemeOneSelectableSurface(
+        shape = shape,
+        restingBackground = restingBackground,
+        restingBorderColor = restingBorderColor,
+        restingBorderWidth = 1.dp,
+        selected = selected,
+        expanded = expanded,
+        focusSettled = focusSettled,
+        role = Role.Tab,
+        contentDescription = item.label,
         modifier = modifier
             .offset(x = startOffset)
             .width(width)
-            .height(46.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin.Center
-            }
-            .focusProperties { canFocus = expanded && (focusSettled || selected) }
-            .onFocusChanged {
-                isFocused = it.hasFocus
-                if (it.hasFocus) onFocused()
-            },
-        colors = CardDefaults.colors(
-            containerColor = containerColor,
-            focusedContainerColor = containerColor
-        ),
-        border = CardDefaults.border(
-            border = Border(borderStroke, shape = shape),
-            focusedBorder = Border(borderStroke, shape = shape)
-        ),
-        shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
+            .height(46.dp),
+        onFocused = onFocused,
+        onClick = onClick
+    ) { focusAlpha ->
+        val iconTint = lerpColor(restingIconTint, Color.White, focusAlpha)
+        val textColor = lerpColor(restingTextColor, Color.White, focusAlpha)
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics {
-                    contentDescription = item.label
-                    role = Role.Tab
-                    this.selected = selected
-                },
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -524,7 +591,7 @@ private fun ThemeOneSearchPill(
             if (labelAlpha > 0.01f) {
                 Text(
                     text = item.label,
-                    color = if (showFocused || selected) Color.White else Color(0xFFE5E7EB),
+                    color = textColor,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -540,7 +607,6 @@ private fun ThemeOneSearchPill(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ThemeOneBrowseRow(
     item: DrawerItem,
@@ -554,127 +620,91 @@ private fun ThemeOneBrowseRow(
     onFocused: () -> Unit,
     onClick: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val showFocused = expanded && isFocused
     val shape = RoundedCornerShape(14.dp)
 
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            showFocused -> NuvioTheme.colors.FocusBackground
-            selected -> NuvioTheme.colors.Secondary.copy(alpha = 0.16f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.quick),
-        label = "themeOneRowBg"
-    )
-    val borderStroke = when {
-        showFocused -> BorderStroke(1.5.dp, NuvioTheme.colors.FocusRing)
-        selected -> BorderStroke(1.dp, NuvioTheme.colors.Secondary.copy(alpha = 0.34f))
-        else -> BorderStroke(1.5.dp, Color.Transparent)
+    val restingBackground = if (selected) {
+        NuvioTheme.colors.Secondary.copy(alpha = 0.16f)
+    } else {
+        Color.Transparent
     }
-    val iconTint = when {
-        showFocused -> Color.White
-        selected -> NuvioTheme.colors.FocusRing
-        else -> Color(0xFF9EA5B3)
+    val restingBorderColor = if (selected) {
+        NuvioTheme.colors.Secondary.copy(alpha = 0.34f)
+    } else {
+        Color.Transparent
     }
-    val barColor = when {
-        showFocused -> NuvioTheme.colors.FocusRing
-        selected -> NuvioTheme.colors.Secondary
-        else -> Color.Transparent
-    }
-    val scale by animateFloatAsState(
-        targetValue = if (showFocused) 1.02f else 1f,
-        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
-        label = "themeOneRowScale"
-    )
+    val restingIconTint = if (selected) NuvioTheme.colors.FocusRing else Color(0xFF9EA5B3)
+    val restingTextColor = if (selected) Color.White else Color(0xFFB8BDC7)
 
-    Card(
-        onClick = onClick,
+    ThemeOneSelectableSurface(
+        shape = shape,
+        restingBackground = restingBackground,
+        restingBorderColor = restingBorderColor,
+        restingBorderWidth = 1.dp,
+        selected = selected,
+        expanded = expanded,
+        focusSettled = focusSettled,
+        role = Role.Tab,
+        contentDescription = item.label,
         modifier = modifier
             .padding(horizontal = lerp(0.dp, 3.dp, expandProgress))
             .fillMaxWidth()
-            .height(rowHeight)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin.Center
-            }
-            .focusProperties { canFocus = expanded && (focusSettled || selected) }
-            .onFocusChanged {
-                isFocused = it.hasFocus
-                if (it.hasFocus) onFocused()
-            },
-        colors = CardDefaults.colors(
-            containerColor = containerColor,
-            focusedContainerColor = containerColor
-        ),
-        border = CardDefaults.border(
-            border = Border(borderStroke, shape = shape),
-            focusedBorder = Border(borderStroke, shape = shape)
-        ),
-        shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics {
-                    contentDescription = item.label
-                    role = Role.Tab
-                    this.selected = selected
-                }
+            .height(rowHeight),
+        onFocused = onFocused,
+        onClick = onClick
+    ) { focusAlpha ->
+        val iconTint = lerpColor(restingIconTint, Color.White, focusAlpha)
+        val textColor = lerpColor(restingTextColor, Color.White, focusAlpha)
+        val barColor = lerpColor(NuvioTheme.colors.Secondary, NuvioTheme.colors.FocusRing, focusAlpha)
+
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 2.dp)
+                    .width(3.dp)
+                    .height((rowHeight - 20.dp).coerceAtLeast(16.dp))
+                    .background(
+                        color = barColor,
+                        shape = CircleShape
+                    )
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 2.dp)
-                        .width(3.dp)
-                        .height((rowHeight - 20.dp).coerceAtLeast(16.dp))
-                        .background(
-                            color = barColor,
-                            shape = CircleShape
-                        )
+            Box(
+                modifier = Modifier
+                    .width(lerp(52.dp, 48.dp, expandProgress))
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center
+            ) {
+                DrawerItemIcon(
+                    iconRes = item.iconRes,
+                    icon = item.icon,
+                    tint = iconTint,
+                    modifier = Modifier.size(21.dp)
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
+            if (labelAlpha > 0.01f) {
+                Text(
+                    text = item.label,
+                    color = textColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = if (expandProgress > 0.9f) TextOverflow.Ellipsis else TextOverflow.Clip,
                     modifier = Modifier
-                        .width(lerp(52.dp, 48.dp, expandProgress))
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    DrawerItemIcon(
-                        iconRes = item.iconRes,
-                        icon = item.icon,
-                        tint = iconTint,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-                if (labelAlpha > 0.01f) {
-                    Text(
-                        text = item.label,
-                        color = if (showFocused || selected) Color.White else Color(0xFFB8BDC7),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = if (expandProgress > 0.9f) TextOverflow.Ellipsis else TextOverflow.Clip,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
-                            .graphicsLayer { alpha = labelAlpha }
-                    )
-                }
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                        .graphicsLayer { alpha = labelAlpha }
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ThemeOneProfileChip(
     name: String,
@@ -688,59 +718,26 @@ private fun ThemeOneProfileChip(
     onFocused: () -> Unit,
     onClick: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val showFocused = expanded && isFocused
     val width = lerp(52.dp, 140.dp, expandProgress)
 
-    val containerColor = when {
-        showFocused -> NuvioTheme.colors.FocusBackground
-        expandProgress > 0.01f -> Color.White.copy(alpha = 0.055f * expandProgress)
-        else -> Color.Transparent
-    }
-    val borderStroke = when {
-        showFocused -> BorderStroke(1.5.dp, NuvioTheme.colors.FocusRing)
-        expandProgress > 0.01f -> BorderStroke(1.dp, Color.White.copy(alpha = 0.10f * expandProgress))
-        else -> BorderStroke(1.dp, Color.Transparent)
-    }
-    val scale by animateFloatAsState(
-        targetValue = if (showFocused) 1.02f else 1f,
-        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
-        label = "themeOneProfileScale"
-    )
-
-    Card(
-        onClick = onClick,
+    ThemeOneSelectableSurface(
+        shape = CircleShape,
+        restingBackground = Color.White.copy(alpha = 0.055f * expandProgress),
+        restingBorderColor = Color.White.copy(alpha = 0.10f * expandProgress),
+        restingBorderWidth = 1.dp,
+        selected = false,
+        expanded = expanded,
+        focusSettled = focusSettled,
+        role = Role.Button,
+        contentDescription = name,
         modifier = modifier
             .width(width)
-            .height(44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin.Center
-            }
-            .focusProperties { canFocus = expanded && focusSettled }
-            .onFocusChanged {
-                isFocused = it.hasFocus
-                if (it.hasFocus) onFocused()
-            },
-        colors = CardDefaults.colors(
-            containerColor = containerColor,
-            focusedContainerColor = containerColor
-        ),
-        border = CardDefaults.border(
-            border = Border(borderStroke, shape = CircleShape),
-            focusedBorder = Border(borderStroke, shape = CircleShape)
-        ),
-        shape = CardDefaults.shape(CircleShape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+            .height(44.dp),
+        onFocused = onFocused,
+        onClick = onClick
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics {
-                    contentDescription = name
-                    role = Role.Button
-                },
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -787,7 +784,6 @@ private fun ThemeOneProfileChip(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ThemeOneSettingsButton(
     item: DrawerItem,
@@ -798,68 +794,37 @@ private fun ThemeOneSettingsButton(
     onFocused: () -> Unit,
     onClick: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val showFocused = expanded && isFocused
     val shape = RoundedCornerShape(14.dp)
 
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            showFocused -> NuvioTheme.colors.FocusBackground
-            selected -> NuvioTheme.colors.Secondary.copy(alpha = 0.20f)
-            else -> Color.White.copy(alpha = 0.06f)
-        },
-        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.quick),
-        label = "themeOneSettingsBg"
-    )
-    val borderStroke = when {
-        showFocused -> BorderStroke(1.5.dp, NuvioTheme.colors.FocusRing)
-        selected -> BorderStroke(1.dp, NuvioTheme.colors.Secondary.copy(alpha = 0.45f))
-        else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+    val restingBackground = if (selected) {
+        NuvioTheme.colors.Secondary.copy(alpha = 0.20f)
+    } else {
+        Color.White.copy(alpha = 0.06f)
     }
-    val iconTint = when {
-        showFocused -> Color.White
-        selected -> NuvioTheme.colors.FocusRing
-        else -> Color(0xFFC4C9D4)
+    val restingBorderColor = if (selected) {
+        NuvioTheme.colors.Secondary.copy(alpha = 0.45f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
     }
-    val scale by animateFloatAsState(
-        targetValue = if (showFocused) 1.02f else 1f,
-        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
-        label = "themeOneSettingsScale"
-    )
+    val restingIconTint = if (selected) NuvioTheme.colors.FocusRing else Color(0xFFC4C9D4)
 
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .size(44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin.Center
-            }
-            .focusProperties { canFocus = expanded && (focusSettled || selected) }
-            .onFocusChanged {
-                isFocused = it.hasFocus
-                if (it.hasFocus) onFocused()
-            },
-        colors = CardDefaults.colors(
-            containerColor = containerColor,
-            focusedContainerColor = containerColor
-        ),
-        border = CardDefaults.border(
-            border = Border(borderStroke, shape = shape),
-            focusedBorder = Border(borderStroke, shape = shape)
-        ),
-        shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
+    ThemeOneSelectableSurface(
+        shape = shape,
+        restingBackground = restingBackground,
+        restingBorderColor = restingBorderColor,
+        restingBorderWidth = 1.dp,
+        selected = selected,
+        expanded = expanded,
+        focusSettled = focusSettled,
+        role = Role.Tab,
+        contentDescription = item.label,
+        modifier = modifier.size(44.dp),
+        onFocused = onFocused,
+        onClick = onClick
+    ) { focusAlpha ->
+        val iconTint = lerpColor(restingIconTint, Color.White, focusAlpha)
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics {
-                    contentDescription = item.label
-                    role = Role.Tab
-                    this.selected = selected
-                },
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
             DrawerItemIcon(

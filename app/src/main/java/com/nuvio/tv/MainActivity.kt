@@ -262,7 +262,7 @@ private data class MainUiPrefs(
     val sidebarCollapsed: Boolean = false,
     val modernSidebarEnabled: Boolean = false,
     val modernSidebarBlurPref: Boolean = false,
-    val sidebarTheme: SidebarTheme = SidebarTheme.DEFAULT,
+    val sidebarTheme: SidebarTheme = SidebarTheme.default,
     val sidebarThemeBlurPref: Boolean = true,
     val discoverLocation: DiscoverLocation? = null,
     val smoothBringIntoViewEnabled: Boolean = true,
