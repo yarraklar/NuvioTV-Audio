@@ -46,6 +46,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.DiscoverLocation
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 import com.nuvio.tv.domain.model.HomeLayout
+import com.nuvio.tv.domain.model.SidebarTheme
 import com.nuvio.tv.ui.components.ClassicLayoutPreview
 import com.nuvio.tv.ui.components.GridLayoutPreview
 import com.nuvio.tv.ui.components.ModernLayoutPreview
@@ -214,28 +215,50 @@ internal fun LayoutSidebarSection(
     uiState: LayoutSettingsUiState,
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_modern_sidebar),
-        subtitle = stringResource(R.string.layout_modern_sidebar_sub),
-        checked = uiState.modernSidebarEnabled,
-        onToggle = { onEvent(LayoutSettingsEvent.SetModernSidebarEnabled(!uiState.modernSidebarEnabled)) }
+    SidebarThemeSection(
+        selectedTheme = uiState.sidebarTheme,
+        modernSidebarEnabled = uiState.modernSidebarEnabled,
+        onSelectTheme = { theme -> onEvent(LayoutSettingsEvent.SetSidebarTheme(theme)) }
     )
-    if (uiState.modernSidebarEnabled) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+    if (uiState.sidebarTheme == SidebarTheme.DEFAULT) {
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_modern_sidebar),
+            subtitle = stringResource(R.string.layout_modern_sidebar_sub),
+            checked = uiState.modernSidebarEnabled,
+            onToggle = { onEvent(LayoutSettingsEvent.SetModernSidebarEnabled(!uiState.modernSidebarEnabled)) }
+        )
+        if (uiState.modernSidebarEnabled) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                SettingsToggleRow(
+                    title = stringResource(R.string.layout_modern_sidebar_blur),
+                    subtitle = stringResource(R.string.layout_modern_sidebar_blur_sub),
+                    checked = uiState.modernSidebarBlurEnabled,
+                    onToggle = { onEvent(LayoutSettingsEvent.SetModernSidebarBlurEnabled(!uiState.modernSidebarBlurEnabled)) }
+                )
+            }
             SettingsToggleRow(
-                title = stringResource(R.string.layout_modern_sidebar_blur),
-                subtitle = stringResource(R.string.layout_modern_sidebar_blur_sub),
-                checked = uiState.modernSidebarBlurEnabled,
-                onToggle = { onEvent(LayoutSettingsEvent.SetModernSidebarBlurEnabled(!uiState.modernSidebarBlurEnabled)) }
+                title = stringResource(R.string.layout_hide_floating_pill),
+                subtitle = stringResource(R.string.layout_hide_floating_pill_sub),
+                checked = uiState.sidebarCollapsedByDefault,
+                onToggle = { onEvent(LayoutSettingsEvent.SetSidebarCollapsed(!uiState.sidebarCollapsedByDefault)) }
+            )
+        } else {
+            SettingsToggleRow(
+                title = stringResource(R.string.layout_collapse_sidebar),
+                subtitle = stringResource(R.string.layout_collapse_sidebar_sub),
+                checked = uiState.sidebarCollapsedByDefault,
+                onToggle = { onEvent(LayoutSettingsEvent.SetSidebarCollapsed(!uiState.sidebarCollapsedByDefault)) }
             )
         }
-        SettingsToggleRow(
-            title = stringResource(R.string.layout_hide_floating_pill),
-            subtitle = stringResource(R.string.layout_hide_floating_pill_sub),
-            checked = uiState.sidebarCollapsedByDefault,
-            onToggle = { onEvent(LayoutSettingsEvent.SetSidebarCollapsed(!uiState.sidebarCollapsedByDefault)) }
-        )
     } else {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            SettingsToggleRow(
+                title = stringResource(R.string.layout_sidebar_theme_blur),
+                subtitle = stringResource(R.string.layout_sidebar_theme_blur_sub),
+                checked = uiState.sidebarThemeBlurEnabled,
+                onToggle = { onEvent(LayoutSettingsEvent.SetSidebarThemeBlurEnabled(!uiState.sidebarThemeBlurEnabled)) }
+            )
+        }
         SettingsToggleRow(
             title = stringResource(R.string.layout_collapse_sidebar),
             subtitle = stringResource(R.string.layout_collapse_sidebar_sub),
