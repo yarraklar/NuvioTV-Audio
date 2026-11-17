@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.TrackingProviderId
+import com.nuvio.tv.data.local.CommentTranslationLanguages
+import com.nuvio.tv.data.local.CommentTranslationPreferences
 import com.nuvio.tv.data.local.MoreLikeThisSourcePreference
 import com.nuvio.tv.data.local.TraktSettingsDataStore
 import com.nuvio.tv.data.local.WatchProgressSource
@@ -68,6 +71,7 @@ fun TrackingSettingsContent(
     simklViewModel: SimklSettingsViewModel = hiltViewModel(),
     mdbListViewModel: MdbListTrackerViewModel = hiltViewModel(),
     trackingViewModel: TrackingSettingsViewModel = hiltViewModel(),
+    commentTranslationSettingsViewModel: CommentTranslationSettingsViewModel = hiltViewModel(),
     initialFocusRequester: FocusRequester? = null
 ) {
     val traktState by traktViewModel.uiState.collectAsStateWithLifecycle()
@@ -75,6 +79,21 @@ fun TrackingSettingsContent(
     val mdbListState by mdbListViewModel.uiState.collectAsStateWithLifecycle()
     val mdbListLibraryLists by mdbListViewModel.libraryLists.collectAsStateWithLifecycle()
     val trackingState by trackingViewModel.uiState.collectAsStateWithLifecycle()
+    val commentTranslationState by commentTranslationSettingsViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val displayLocale = remember(context) {
+        context.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
+    }
+    val languageOptions = remember(displayLocale) {
+        CommentTranslationLanguages.supportedOptions(displayLocale)
+    }
+    val targetAutoLanguageName = remember(displayLocale) {
+        val resolvedCode = CommentTranslationLanguages.resolveTargetLanguage(
+            storedTarget = CommentTranslationPreferences.TARGET_APP_DEFAULT,
+            systemLocale = displayLocale
+        )
+        CommentTranslationLanguages.displayName(resolvedCode, displayLocale)
+    }
     val ownTraktFocusRequester = remember { FocusRequester() }
     val traktFocusRequester = initialFocusRequester ?: ownTraktFocusRequester
     val simklFocusRequester = remember { FocusRequester() }
@@ -83,6 +102,8 @@ fun TrackingSettingsContent(
     val watchProgressFocusRequester = remember { FocusRequester() }
     val continueWatchingFocusRequester = remember { FocusRequester() }
     val moreLikeThisFocusRequester = remember { FocusRequester() }
+    val commentTranslationSourceFocusRequester = remember { FocusRequester() }
+    val commentTranslationTargetFocusRequester = remember { FocusRequester() }
 
     var activeProvider by remember { mutableStateOf<TrackingProviderId?>(null) }
     var dismissOnConnected by remember { mutableStateOf<TrackingProviderId?>(null) }
@@ -94,6 +115,8 @@ fun TrackingSettingsContent(
     var showMoreLikeThisSourceDialog by remember { mutableStateOf(false) }
     var showAnimeIdDialog by remember { mutableStateOf(false) }
     var showMdbListLibraryListsDialog by remember { mutableStateOf(false) }
+    var showCommentTranslationSourceDialog by remember { mutableStateOf(false) }
+    var showCommentTranslationTargetDialog by remember { mutableStateOf(false) }
 
     val hasOverlay = activeProvider != null ||
         disconnectProvider != null ||
@@ -102,7 +125,9 @@ fun TrackingSettingsContent(
         showDaysCapDialog ||
         showMoreLikeThisSourceDialog ||
         showAnimeIdDialog ||
-        showMdbListLibraryListsDialog
+        showMdbListLibraryListsDialog ||
+        showCommentTranslationSourceDialog ||
+        showCommentTranslationTargetDialog
 
     LaunchedEffect(
         activeProvider,
@@ -136,6 +161,8 @@ fun TrackingSettingsContent(
                 TrackingFocusTarget.WATCH_PROGRESS -> watchProgressFocusRequester.requestFocus()
                 TrackingFocusTarget.CONTINUE_WATCHING -> continueWatchingFocusRequester.requestFocus()
                 TrackingFocusTarget.MORE_LIKE_THIS -> moreLikeThisFocusRequester.requestFocus()
+                TrackingFocusTarget.COMMENT_TRANSLATION_SOURCE -> commentTranslationSourceFocusRequester.requestFocus()
+                TrackingFocusTarget.COMMENT_TRANSLATION_TARGET -> commentTranslationTargetFocusRequester.requestFocus()
             }
         }
         restoreFocusTarget = null
@@ -182,6 +209,19 @@ fun TrackingSettingsContent(
         }
     }
 
+    val commentTranslationSourceLabel =
+        if (commentTranslationState.sourceLanguage == CommentTranslationPreferences.SOURCE_AUTO) {
+            stringResource(R.string.trakt_comments_translate_source_auto)
+        } else {
+            CommentTranslationLanguages.displayName(commentTranslationState.sourceLanguage, displayLocale)
+        }
+    val commentTranslationTargetLabel =
+        if (commentTranslationState.targetLanguage == CommentTranslationPreferences.TARGET_APP_DEFAULT) {
+            stringResource(R.string.trakt_comments_translate_target_auto, targetAutoLanguageName)
+        } else {
+            CommentTranslationLanguages.displayName(commentTranslationState.targetLanguage, displayLocale)
+        }
+
     TrackingSettingsOverview(
         traktState = traktState,
         simklState = simklState,
@@ -221,6 +261,19 @@ fun TrackingSettingsContent(
         onMdbListLibraryListsClick = {
             mdbListViewModel.onLibraryListsOpened()
             showMdbListLibraryListsDialog = true
+        },
+        showCommentTranslationSettings = true,
+        commentTranslationSourceLabel = commentTranslationSourceLabel,
+        commentTranslationTargetLabel = commentTranslationTargetLabel,
+        commentTranslationSourceFocusRequester = commentTranslationSourceFocusRequester,
+        commentTranslationTargetFocusRequester = commentTranslationTargetFocusRequester,
+        onCommentTranslationSourceClick = {
+            restoreFocusTarget = TrackingFocusTarget.COMMENT_TRANSLATION_SOURCE
+            showCommentTranslationSourceDialog = true
+        },
+        onCommentTranslationTargetClick = {
+            restoreFocusTarget = TrackingFocusTarget.COMMENT_TRANSLATION_TARGET
+            showCommentTranslationTargetDialog = true
         }
     )
 
@@ -466,6 +519,42 @@ fun TrackingSettingsContent(
             maxHeight = 360.dp
         )
     }
+
+    if (showCommentTranslationSourceDialog) {
+        val autoLabel = stringResource(R.string.trakt_comments_translate_source_auto)
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.trakt_comments_translate_source_dialog_title),
+            subtitle = stringResource(R.string.trakt_comments_translate_source_dialog_subtitle),
+            options = listOf(SettingsPickerOption(CommentTranslationPreferences.SOURCE_AUTO, autoLabel)) +
+                languageOptions.map { (code, name) -> SettingsPickerOption(code, name) },
+            selectedValue = commentTranslationState.sourceLanguage,
+            onOptionSelected = { code ->
+                commentTranslationSettingsViewModel.setSourceLanguage(code)
+                showCommentTranslationSourceDialog = false
+            },
+            onDismiss = { showCommentTranslationSourceDialog = false },
+            width = 560.dp,
+            maxHeight = 380.dp
+        )
+    }
+
+    if (showCommentTranslationTargetDialog) {
+        val autoLabel = stringResource(R.string.trakt_comments_translate_target_auto, targetAutoLanguageName)
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.trakt_comments_translate_target_dialog_title),
+            subtitle = stringResource(R.string.trakt_comments_translate_target_dialog_subtitle),
+            options = listOf(SettingsPickerOption(CommentTranslationPreferences.TARGET_APP_DEFAULT, autoLabel)) +
+                languageOptions.map { (code, name) -> SettingsPickerOption(code, name) },
+            selectedValue = commentTranslationState.targetLanguage,
+            onOptionSelected = { code ->
+                commentTranslationSettingsViewModel.setTargetLanguage(code)
+                showCommentTranslationTargetDialog = false
+            },
+            onDismiss = { showCommentTranslationTargetDialog = false },
+            width = 560.dp,
+            maxHeight = 380.dp
+        )
+    }
 }
 
 @Composable
@@ -491,7 +580,14 @@ internal fun TrackingSettingsOverview(
     onMoreLikeThisClick: () -> Unit,
     onAnimeIdClick: () -> Unit,
     mdbListLibraryLists: MdbListLibraryListsUiState = MdbListLibraryListsUiState(),
-    onMdbListLibraryListsClick: () -> Unit = {}
+    onMdbListLibraryListsClick: () -> Unit = {},
+    showCommentTranslationSettings: Boolean = false,
+    commentTranslationSourceLabel: String = "",
+    commentTranslationTargetLabel: String = "",
+    commentTranslationSourceFocusRequester: FocusRequester? = null,
+    commentTranslationTargetFocusRequester: FocusRequester? = null,
+    onCommentTranslationSourceClick: () -> Unit = {},
+    onCommentTranslationTargetClick: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val traktPresentation = traktConnectionPresentation(traktState)
@@ -629,6 +725,32 @@ internal fun TrackingSettingsOverview(
                                 },
                                 modifier = Modifier.testTag(TrackingSettingsTestTags.COMMENTS)
                             )
+                            if (showCommentTranslationSettings && traktState.showMetaComments) {
+                                SettingsActionRow(
+                                    title = stringResource(R.string.trakt_comments_translate_source_title),
+                                    subtitle = stringResource(R.string.trakt_comments_translate_source_subtitle),
+                                    value = commentTranslationSourceLabel,
+                                    onClick = onCommentTranslationSourceClick,
+                                    modifier = Modifier
+                                        .then(
+                                            commentTranslationSourceFocusRequester?.let { Modifier.focusRequester(it) }
+                                                ?: Modifier
+                                        )
+                                        .testTag(TrackingSettingsTestTags.COMMENT_TRANSLATION_SOURCE)
+                                )
+                                SettingsActionRow(
+                                    title = stringResource(R.string.trakt_comments_translate_target_title),
+                                    subtitle = stringResource(R.string.trakt_comments_translate_target_subtitle),
+                                    value = commentTranslationTargetLabel,
+                                    onClick = onCommentTranslationTargetClick,
+                                    modifier = Modifier
+                                        .then(
+                                            commentTranslationTargetFocusRequester?.let { Modifier.focusRequester(it) }
+                                                ?: Modifier
+                                        )
+                                        .testTag(TrackingSettingsTestTags.COMMENT_TRANSLATION_TARGET)
+                                )
+                            }
                         }
                     }
                 }
@@ -803,7 +925,9 @@ private enum class TrackingFocusTarget {
     LIBRARY,
     WATCH_PROGRESS,
     CONTINUE_WATCHING,
-    MORE_LIKE_THIS
+    MORE_LIKE_THIS,
+    COMMENT_TRANSLATION_SOURCE,
+    COMMENT_TRANSLATION_TARGET
 }
 
 internal object TrackingSettingsTestTags {
@@ -817,4 +941,6 @@ internal object TrackingSettingsTestTags {
     const val CONTINUE_WATCHING = "tracking_trakt_continue_watching"
     const val COMMENTS = "tracking_trakt_comments"
     const val MORE_LIKE_THIS = "tracking_trakt_more_like_this"
+    const val COMMENT_TRANSLATION_SOURCE = "tracking_trakt_comment_translation_source"
+    const val COMMENT_TRANSLATION_TARGET = "tracking_trakt_comment_translation_target"
 }

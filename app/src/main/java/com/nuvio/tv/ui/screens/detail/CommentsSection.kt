@@ -77,15 +77,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Translate
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.data.local.CommentTranslationLanguages
 import com.nuvio.tv.domain.model.TraktCommentReview
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.ui.components.NuvioDialog
@@ -131,9 +136,11 @@ fun CommentsSection(
     modifier: Modifier = Modifier,
     windowResetKey: String? = null
 ) {
+    val translationViewModel: CommentTranslationViewModel = hiltViewModel()
     val cardShape = RoundedCornerShape(NuvioTheme.radii.xl)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val firstItemFocusRequester = remember { FocusRequester() }
+    val translateAllFocusRequester = remember { FocusRequester() }
     val internalTitleModeFocusRequester = remember { FocusRequester() }
     val internalEpisodeModeFocusRequester = remember { FocusRequester() }
     val resolvedTitleModeFocusRequester = titleModeFocusRequester ?: internalTitleModeFocusRequester
@@ -148,7 +155,11 @@ fun CommentsSection(
     } else {
         resolvedTitleModeFocusRequester
     }
+    val showTranslateAllButton = comments.isNotEmpty()
     val commentsScrollResetKey = "${commentsMode.name}:${selectedEpisode?.id.orEmpty()}"
+    LaunchedEffect(comments, commentsScrollResetKey, translationViewModel.languageRevision) {
+        translationViewModel.syncComments(comments, commentsScrollResetKey)
+    }
     val commentWindowIds = remember(comments) { comments.map { it.id.toString() } }
     val anchoredCommentId = listState.keepDetailRowWindow(
         itemIds = commentWindowIds,
@@ -244,24 +255,52 @@ fun CommentsSection(
             .padding(top = 20.dp, bottom = NuvioTheme.spacing.sm)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = NuvioTheme.spacing.xxxl),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.trakt_logo_wordmark),
-                contentDescription = stringResource(R.string.cd_trakt_logo),
-                modifier = Modifier
-                    .offset(y = (-1).dp)
-                    .width(47.dp)
-                    .height(20.dp),
-                colorFilter = ColorFilter.tint(NuvioTheme.colors.TextPrimary)
-            )
-            Text(
-                text = stringResource(R.string.detail_comments_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = NuvioTheme.colors.TextPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.trakt_logo_wordmark),
+                    contentDescription = stringResource(R.string.cd_trakt_logo),
+                    modifier = Modifier
+                        .offset(y = (-1).dp)
+                        .width(47.dp)
+                        .height(20.dp),
+                    colorFilter = ColorFilter.tint(NuvioTheme.colors.TextPrimary)
+                )
+                Text(
+                    text = stringResource(R.string.detail_comments_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = NuvioTheme.colors.TextPrimary
+                )
+            }
+            if (showTranslateAllButton) {
+                val translateAllLabel = when {
+                    translationViewModel.isBatchTranslating -> stringResource(R.string.detail_comments_translating)
+                    translationViewModel.translateAllEnabled -> stringResource(R.string.detail_comments_show_originals)
+                    else -> stringResource(R.string.detail_comments_translate_all)
+                }
+                CommentTranslateButton(
+                    text = translateAllLabel,
+                    selected = translationViewModel.translateAllEnabled,
+                    focusRequester = translateAllFocusRequester,
+                    upFocusRequester = upFocusRequester,
+                    downFocusRequester = if (canToggleEpisodeComments) {
+                        controlsFocusRequester
+                    } else {
+                        commentsTargetFocusRequester
+                    },
+                    leftFocusRequester = FocusRequester.Cancel,
+                    rightFocusRequester = FocusRequester.Cancel,
+                    onClick = { translationViewModel.toggleTranslateAll(comments) }
+                )
+            }
         }
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
         Text(
@@ -271,6 +310,11 @@ fun CommentsSection(
             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl)
         )
         if (canToggleEpisodeComments) {
+            val modeUpFocusRequester = if (showTranslateAllButton) {
+                translateAllFocusRequester
+            } else {
+                upFocusRequester
+            }
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
             Row(
                 modifier = Modifier
@@ -283,7 +327,7 @@ fun CommentsSection(
                     text = stringResource(R.string.detail_comments_mode_show),
                     selected = commentsMode == CommentsMode.TITLE,
                     focusRequester = resolvedTitleModeFocusRequester,
-                    upFocusRequester = upFocusRequester,
+                    upFocusRequester = modeUpFocusRequester,
                     downFocusRequester = commentsTargetFocusRequester,
                     leftFocusRequester = if (isRtl) resolvedEpisodeModeFocusRequester else FocusRequester.Cancel,
                     rightFocusRequester = if (isRtl) FocusRequester.Cancel else resolvedEpisodeModeFocusRequester,
@@ -300,7 +344,7 @@ fun CommentsSection(
                     },
                     selected = commentsMode == CommentsMode.EPISODE,
                     focusRequester = resolvedEpisodeModeFocusRequester,
-                    upFocusRequester = upFocusRequester,
+                    upFocusRequester = modeUpFocusRequester,
                     downFocusRequester = commentsTargetFocusRequester,
                     leftFocusRequester = if (isRtl) FocusRequester.Cancel else resolvedTitleModeFocusRequester,
                     rightFocusRequester = if (isRtl) resolvedTitleModeFocusRequester else FocusRequester.Cancel,
@@ -424,8 +468,17 @@ fun CommentsSection(
                 ) {
                     items(comments, key = { it.id }) { review ->
                         val commentFocusRequester = commentFocusRequesters.getOrPut(review.id) { FocusRequester() }
+                        val showTranslatedCard = !review.hasSpoilerContent &&
+                            translationViewModel.isShowingTranslation(review.id)
+                        val cardTranslation = if (showTranslatedCard) {
+                            translationViewModel.translationFor(review.id)
+                        } else {
+                            null
+                        }
                         CommentCard(
                             review = review,
+                            translatedComment = cardTranslation?.translatedText,
+                            isTranslated = cardTranslation != null && !cardTranslation.isAlreadyInTargetLanguage,
                             shape = cardShape,
                             modifier = Modifier
                                 .then(
@@ -437,10 +490,10 @@ fun CommentsSection(
                                 )
                                 .focusRequester(commentFocusRequester)
                                 .then(
-                                    if (canToggleEpisodeComments) {
-                                        Modifier.focusProperties { up = controlsFocusRequester }
-                                    } else {
-                                        upFocusModifier
+                                    when {
+                                        canToggleEpisodeComments -> Modifier.focusProperties { up = controlsFocusRequester }
+                                        showTranslateAllButton -> Modifier.focusProperties { up = translateAllFocusRequester }
+                                        else -> upFocusModifier
                                     }
                                 )
                                 .onFocusChanged { focusState ->
@@ -522,16 +575,68 @@ private fun CommentModeButton(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
+private fun CommentTranslateButton(
+    text: String,
+    selected: Boolean,
+    focusRequester: FocusRequester,
+    upFocusRequester: FocusRequester? = null,
+    downFocusRequester: FocusRequester? = null,
+    leftFocusRequester: FocusRequester? = null,
+    rightFocusRequester: FocusRequester? = null,
+    containerColor: Color = if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard,
+    contentColor: Color = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .focusRequester(focusRequester)
+            .focusProperties {
+                if (upFocusRequester != null) up = upFocusRequester
+                if (downFocusRequester != null) down = downFocusRequester
+                if (leftFocusRequester != null) left = leftFocusRequester
+                if (rightFocusRequester != null) right = rightFocusRequester
+            }
+            .semantics {
+                this.selected = selected
+            },
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        colors = ButtonDefaults.colors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Translate,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
 private fun CommentCard(
     review: TraktCommentReview,
     shape: RoundedCornerShape,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    translatedComment: String? = null,
+    isTranslated: Boolean = false
 ) {
     val bodyText = if (review.hasSpoilerContent) {
         stringResource(R.string.detail_comments_spoiler_hidden)
     } else {
-        review.comment
+        translatedComment ?: review.comment
     }
 
     Card(
@@ -602,6 +707,15 @@ private fun CommentCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (isTranslated) {
+                    Text(
+                        text = "• ${stringResource(R.string.detail_comments_badge_translated)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NuvioTheme.colors.Secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -777,6 +891,7 @@ fun CommentOverlay(
     onNext: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val translationViewModel: CommentTranslationViewModel = hiltViewModel()
     val primaryFocusRequester = remember { FocusRequester() }
     val mainContentFocusRequester = remember { FocusRequester() }
 
@@ -850,7 +965,8 @@ fun CommentOverlay(
                     episode = episode,
                     primaryFocusRequester = primaryFocusRequester,
                     mainContentFocusRequester = mainContentFocusRequester,
-                    isLoadingNext = isLoadingNext
+                    isLoadingNext = isLoadingNext,
+                    translationViewModel = translationViewModel
                 )
             }
 
@@ -894,15 +1010,28 @@ private fun CommentOverlayContent(
     episode: Video?,
     primaryFocusRequester: FocusRequester,
     mainContentFocusRequester: FocusRequester,
-    isLoadingNext: Boolean
+    isLoadingNext: Boolean,
+    translationViewModel: CommentTranslationViewModel
 ) {
     val commentScrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
+    val translateButtonFocusRequester = remember(review.id) { FocusRequester() }
     var isSpoilerRevealed by rememberSaveable(review.id) { mutableStateOf(!review.hasSpoilerContent) }
-    val commentText = if (review.hasSpoilerContent && !isSpoilerRevealed) {
-        stringResource(R.string.detail_comments_spoiler_hidden)
-    } else {
-        review.comment
+    val isShowingTranslation = translationViewModel.isShowingTranslation(review.id)
+    val isTranslating = translationViewModel.isTranslating(review.id)
+    val translationFailed = translationViewModel.hasFailed(review.id)
+    val translationResult = translationViewModel.translationFor(review.id)
+    val canShowTranslateAction = !review.hasSpoilerContent || isSpoilerRevealed
+
+    LaunchedEffect(review.id, isSpoilerRevealed, isShowingTranslation, translationViewModel.languageRevision) {
+        translationViewModel.ensureTranslatedIfNeeded(review, isSpoilerRevealed)
+    }
+
+    val showTranslatedBody = isSpoilerRevealed && isShowingTranslation && translationResult != null
+    val commentText = when {
+        review.hasSpoilerContent && !isSpoilerRevealed -> stringResource(R.string.detail_comments_spoiler_hidden)
+        showTranslatedBody -> translationResult!!.translatedText
+        else -> review.comment
     }
     val commentStyle = readerCommentStyle(commentText.length)
     val formattedCommentDate = remember(review.createdAt, review.updatedAt) {
@@ -914,6 +1043,16 @@ private fun CommentOverlayContent(
         if (review.hasSpoilerContent) add(stringResource(R.string.detail_comments_badge_spoiler))
         review.rating?.let { add(stringResource(R.string.detail_comments_badge_rating, it)) }
         formattedCommentDate?.let { add(it) }
+        if (showTranslatedBody && translationResult != null && !translationResult.isAlreadyInTargetLanguage) {
+            val detectedName = translationResult.detectedSourceLanguage
+                ?.takeIf { it.isNotBlank() }
+                ?.let { CommentTranslationLanguages.displayName(it) }
+            if (detectedName != null) {
+                add(stringResource(R.string.detail_comments_badge_translated_from, detectedName))
+            } else {
+                add(stringResource(R.string.detail_comments_badge_translated))
+            }
+        }
     }
 
     LaunchedEffect(review.id) {
@@ -928,11 +1067,44 @@ private fun CommentOverlayContent(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = stringResource(R.string.detail_comments_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White.copy(alpha = 0.82f)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.detail_comments_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White.copy(alpha = 0.82f)
+            )
+            if (canShowTranslateAction) {
+                val translateActionText = when {
+                    isTranslating -> stringResource(R.string.detail_comments_translating)
+                    isShowingTranslation && translationFailed -> stringResource(R.string.detail_comments_translate_retry)
+                    isShowingTranslation -> stringResource(R.string.detail_comments_show_original)
+                    else -> stringResource(R.string.detail_comments_translate)
+                }
+                CommentTranslateButton(
+                    text = translateActionText,
+                    selected = isShowingTranslation && !translationFailed,
+                    focusRequester = translateButtonFocusRequester,
+                    upFocusRequester = primaryFocusRequester,
+                    downFocusRequester = mainContentFocusRequester,
+                    leftFocusRequester = FocusRequester.Cancel,
+                    rightFocusRequester = FocusRequester.Cancel,
+                    containerColor = if (isShowingTranslation && !translationFailed) {
+                        NuvioTheme.colors.Secondary
+                    } else {
+                        Color.White.copy(alpha = 0.14f)
+                    },
+                    contentColor = if (isShowingTranslation && !translationFailed) {
+                        NuvioTheme.colors.OnSecondary
+                    } else {
+                        Color.White
+                    },
+                    onClick = { translationViewModel.toggleSingleComment(review, isSpoilerRevealed) }
+                )
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -972,7 +1144,11 @@ private fun CommentOverlayContent(
                     // as its name rather than being an unnamed focus stop.
                     .semantics { contentDescription = commentText }
                     .focusProperties {
-                        up = primaryFocusRequester
+                        up = if (canShowTranslateAction) {
+                            translateButtonFocusRequester
+                        } else {
+                            primaryFocusRequester
+                        }
                     }
                     .onPreviewKeyEvent { event ->
                         when {
@@ -1022,6 +1198,13 @@ private fun CommentOverlayContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.56f)
                 )
+                if (isShowingTranslation && translationFailed && isSpoilerRevealed) {
+                    Text(
+                        text = stringResource(R.string.detail_comments_translate_error),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NuvioTheme.colors.Warning
+                    )
+                }
                 if (review.hasSpoilerContent && !isSpoilerRevealed) {
                     Text(
                         text = stringResource(R.string.detail_comments_reveal_spoiler_hint),
