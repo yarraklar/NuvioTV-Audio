@@ -5,13 +5,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -37,10 +40,16 @@ data class TranslatedCommentResult(
 
 internal enum class TranslateEndpoint(
     val baseUrl: String,
-    val clientParam: String
+    val clientParam: String,
+    val isBatchCapable: Boolean = false,
+    val isGoogle: Boolean = true
 ) {
-    GOOGLE_GTX("https://translate.googleapis.com/translate_a/single", "gtx"),
-    GOOGLE_CLIENTS5("https://clients5.google.com/translate_a/single", "dict-chrome-ex")
+    GOOGLE_BATCH_GTX("https://translate.googleapis.com/translate_a/t", "dict-chrome-ex", isBatchCapable = true),
+    GOOGLE_BATCH_CLIENTS5("https://clients5.google.com/translate_a/t", "dict-chrome-ex", isBatchCapable = true),
+    GOOGLE_SINGLE_GTX("https://translate.googleapis.com/translate_a/single", "gtx"),
+    GOOGLE_SINGLE_CLIENTS5("https://clients5.google.com/translate_a/single", "dict-chrome-ex"),
+    GOOGLE_SINGLE_WEB("https://translate.google.com/translate_a/single", "gtx"),
+    MYMEMORY("https://api.mymemory.translated.net/get", "mymemory", isGoogle = false)
 }
 
 internal data class TranslationChunk(
@@ -54,31 +63,43 @@ internal data class ParsedTranslatePayload(
     val detectedSourceLanguage: String?
 )
 
+internal class TranslateHttpException(
+    val statusCode: Int,
+    message: String
+) : IOException(message)
+
 internal fun interface CommentTranslateTransport {
-    suspend fun post(
+    suspend fun request(
         endpoint: TranslateEndpoint,
         sourceLang: String,
         targetLang: String,
-        text: String
+        texts: List<String>
     ): String
 }
 
 private const val MAX_CHUNK_CHARS = 3500
+private const val MAX_MYMEMORY_CHUNK_CHARS = 450
+private const val MAX_BATCH_ITEM_CHARS = 1800
+private const val MAX_BATCH_TOTAL_CHARS = 3000
+private const val MAX_BATCH_SIZE = 8
 private const val MAX_CACHE_ENTRIES = 300
 private const val REQUEST_TIMEOUT_SECONDS = 15L
+private const val RATE_LIMIT_BACKOFF_MS = 600L
+private const val GOOGLE_COOLDOWN_MS = 30_000L
 
 /**
- * Translates Trakt comments using keyless Google Translate web endpoints via POST,
- * with automatic chunking for long reviews, endpoint fallback, request coalescing,
- * and a bounded in-memory LRU cache.
+ * Translates Trakt comments using keyless Google Translate batch/single endpoints
+ * with HTTP 429 rate-limit backoff, Google host rotation, an independent MyMemory
+ * fallback for non-Google resiliency, request coalescing, and an LRU cache.
  */
 @Singleton
 class TraktCommentTranslationService internal constructor(
-    private val transport: CommentTranslateTransport
+    private val transport: CommentTranslateTransport,
+    private val clockMs: () -> Long = System::currentTimeMillis
 ) {
     @Inject
     constructor(okHttpClient: OkHttpClient) : this(
-        OkHttpCommentTranslateTransport(
+        transport = OkHttpCommentTranslateTransport(
             okHttpClient.newBuilder()
                 .callTimeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .build()
@@ -99,6 +120,9 @@ class TraktCommentTranslationService internal constructor(
     }
     private val inFlight = mutableMapOf<CacheKey, Deferred<TranslatedCommentResult>>()
 
+    @Volatile
+    private var googleCooldownUntilMs: Long = 0L
+
     fun getCached(text: String, sourceLang: String, targetLang: String): TranslatedCommentResult? {
         val resolvedSource = CommentTranslationLanguages.resolveSourceLanguage(sourceLang)
         val resolvedTarget = CommentTranslationLanguages.normalizeLanguageCode(targetLang).ifBlank { "en" }
@@ -116,21 +140,7 @@ class TraktCommentTranslationService internal constructor(
         val resolvedSource = CommentTranslationLanguages.resolveSourceLanguage(sourceLang)
         val resolvedTarget = CommentTranslationLanguages.normalizeLanguageCode(targetLang).ifBlank { "en" }
 
-        if (text.isBlank()) {
-            return TranslatedCommentResult(
-                translatedText = text,
-                detectedSourceLanguage = null,
-                isAlreadyInTargetLanguage = true
-            )
-        }
-
-        if (resolvedSource != "auto" && resolvedSource == resolvedTarget) {
-            return TranslatedCommentResult(
-                translatedText = text,
-                detectedSourceLanguage = resolvedSource,
-                isAlreadyInTargetLanguage = true
-            )
-        }
+        trivialResultOrNull(text, resolvedSource, resolvedTarget)?.let { return it }
 
         val key = CacheKey(text = text, sourceLang = resolvedSource, targetLang = resolvedTarget)
         val existingOrDeferred: Any = synchronized(cacheLock) {
@@ -152,7 +162,7 @@ class TraktCommentTranslationService internal constructor(
         @Suppress("UNCHECKED_CAST")
         val ownDeferred = (existingOrDeferred as Pair<CompletableDeferred<TranslatedCommentResult>, Boolean>).first
         return try {
-            val result = executeTranslation(
+            val result = executeSingleTranslation(
                 text = text,
                 sourceLang = resolvedSource,
                 targetLang = resolvedTarget
@@ -178,66 +188,343 @@ class TraktCommentTranslationService internal constructor(
         }
     }
 
-    private suspend fun executeTranslation(
+    /**
+     * Translates a slice of comments efficiently by packing eligible items into
+     * multi-query Google `translate_a/t` batch requests, then falling back per-item
+     * across Google single endpoints and MyMemory if a batch fails.
+     */
+    suspend fun translateBatch(
+        texts: List<String>,
+        sourceLang: String,
+        targetLang: String
+    ): Map<String, Result<TranslatedCommentResult>> {
+        val resolvedSource = CommentTranslationLanguages.resolveSourceLanguage(sourceLang)
+        val resolvedTarget = CommentTranslationLanguages.normalizeLanguageCode(targetLang).ifBlank { "en" }
+        val results = LinkedHashMap<String, Result<TranslatedCommentResult>>(texts.size)
+        val pendingUnique = LinkedHashSet<String>()
+
+        for (text in texts) {
+            if (text in results) continue
+            val trivial = trivialResultOrNull(text, resolvedSource, resolvedTarget)
+            if (trivial != null) {
+                results[text] = Result.success(trivial)
+                continue
+            }
+            val cached = getCached(text, resolvedSource, resolvedTarget)
+            if (cached != null) {
+                results[text] = Result.success(cached)
+                continue
+            }
+            pendingUnique.add(text)
+        }
+
+        if (pendingUnique.isEmpty()) return results
+
+        val longItems = mutableListOf<String>()
+        val batchableItems = mutableListOf<String>()
+        for (item in pendingUnique) {
+            if (item.length > MAX_BATCH_ITEM_CHARS) {
+                longItems += item
+            } else {
+                batchableItems += item
+            }
+        }
+
+        if (batchableItems.isNotEmpty()) {
+            for (group in packForBatch(batchableItems)) {
+                val groupResult = if (!isGoogleInCooldown()) {
+                    tryGoogleBatch(group, resolvedSource, resolvedTarget)
+                } else {
+                    null
+                }
+                if (groupResult != null) {
+                    groupResult.forEach { (original, translated) ->
+                        val cacheKey = CacheKey(original, resolvedSource, resolvedTarget)
+                        synchronized(cacheLock) {
+                            cache[cacheKey] = translated
+                        }
+                        results[original] = Result.success(translated)
+                    }
+                } else {
+                    for (item in group) {
+                        results[item] = runCatching {
+                            translate(item, resolvedSource, resolvedTarget)
+                        }
+                    }
+                }
+            }
+        }
+
+        for (longItem in longItems) {
+            results[longItem] = runCatching {
+                translate(longItem, resolvedSource, resolvedTarget)
+            }
+        }
+
+        return results
+    }
+
+    private fun packForBatch(items: List<String>): List<List<String>> {
+        val groups = mutableListOf<List<String>>()
+        var current = mutableListOf<String>()
+        var currentChars = 0
+
+        for (item in items) {
+            val wouldExceedCount = current.size >= MAX_BATCH_SIZE
+            val wouldExceedChars = current.isNotEmpty() && (currentChars + item.length > MAX_BATCH_TOTAL_CHARS)
+            if (wouldExceedCount || wouldExceedChars) {
+                groups += current
+                current = mutableListOf()
+                currentChars = 0
+            }
+            current += item
+            currentChars += item.length
+        }
+        if (current.isNotEmpty()) {
+            groups += current
+        }
+        return groups
+    }
+
+    private suspend fun tryGoogleBatch(
+        items: List<String>,
+        sourceLang: String,
+        targetLang: String
+    ): Map<String, TranslatedCommentResult>? {
+        val batchEndpoints = listOf(
+            TranslateEndpoint.GOOGLE_BATCH_GTX,
+            TranslateEndpoint.GOOGLE_BATCH_CLIENTS5
+        )
+        var allRateLimited = true
+        for ((index, endpoint) in batchEndpoints.withIndex()) {
+            try {
+                val rawBody = transport.request(
+                    endpoint = endpoint,
+                    sourceLang = sourceLang,
+                    targetLang = targetLang,
+                    texts = items
+                )
+                val parsedList = parseGoogleBatchPayload(rawBody, items.size)
+                return items.indices.associate { idx ->
+                    val original = items[idx]
+                    val parsed = parsedList[idx]
+                    original to buildFinalResult(original, parsed.translatedText, parsed.detectedSourceLanguage, targetLang)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (httpError: TranslateHttpException) {
+                if (httpError.statusCode == 429) {
+                    if (index < batchEndpoints.lastIndex) {
+                        delay(RATE_LIMIT_BACKOFF_MS)
+                    }
+                } else {
+                    allRateLimited = false
+                }
+            } catch (_: Throwable) {
+                allRateLimited = false
+            }
+        }
+        if (allRateLimited) {
+            googleCooldownUntilMs = clockMs() + GOOGLE_COOLDOWN_MS
+        }
+        return null
+    }
+
+    private suspend fun executeSingleTranslation(
         text: String,
         sourceLang: String,
         targetLang: String
     ): TranslatedCommentResult {
-        val chunks = splitTextIntoTranslationChunks(text)
+        if (!isGoogleInCooldown()) {
+            try {
+                return translateViaGoogleSingle(text, sourceLang, targetLang)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (googleError: Throwable) {
+                val fallback = tryTranslateViaMyMemory(text, sourceLang, targetLang)
+                if (fallback != null) return fallback
+                throw googleError
+            }
+        }
+
+        val myMemoryResult = tryTranslateViaMyMemory(text, sourceLang, targetLang)
+        if (myMemoryResult != null) return myMemoryResult
+
+        return translateViaGoogleSingle(text, sourceLang, targetLang)
+    }
+
+    private suspend fun translateViaGoogleSingle(
+        text: String,
+        sourceLang: String,
+        targetLang: String
+    ): TranslatedCommentResult {
+        val chunks = splitTextIntoTranslationChunks(text, MAX_CHUNK_CHARS)
         val translatedBuilder = StringBuilder(text.length)
         var detectedSource: String? = null
+        val googleEndpoints = listOf(
+            TranslateEndpoint.GOOGLE_SINGLE_GTX,
+            TranslateEndpoint.GOOGLE_SINGLE_CLIENTS5,
+            TranslateEndpoint.GOOGLE_SINGLE_WEB
+        )
 
         for (chunk in chunks) {
             translatedBuilder.append(chunk.leadingWhitespace)
             if (chunk.coreText.isNotEmpty()) {
-                val parsed = translateChunkWithFallback(
-                    chunk = chunk.coreText,
+                val parsed = executeAcrossEndpoints(
+                    endpoints = googleEndpoints,
                     sourceLang = sourceLang,
-                    targetLang = targetLang
+                    targetLang = targetLang,
+                    text = chunk.coreText,
+                    parser = ::parseGoogleSinglePayload
                 )
                 if (detectedSource == null && !parsed.detectedSourceLanguage.isNullOrBlank()) {
-                    detectedSource = CommentTranslationLanguages.normalizeLanguageCode(parsed.detectedSourceLanguage)
-                        .ifBlank { parsed.detectedSourceLanguage }
+                    detectedSource = parsed.detectedSourceLanguage
                 }
                 translatedBuilder.append(parsed.translatedText)
             }
             translatedBuilder.append(chunk.trailingWhitespace)
         }
 
-        val translatedText = translatedBuilder.toString()
+        return buildFinalResult(
+            originalText = text,
+            translatedText = translatedBuilder.toString(),
+            rawDetectedSource = detectedSource,
+            targetLang = targetLang
+        )
+    }
+
+    private suspend fun tryTranslateViaMyMemory(
+        text: String,
+        sourceLang: String,
+        targetLang: String
+    ): TranslatedCommentResult? {
+        val effectiveSource = if (sourceLang == "auto") {
+            inferMyMemorySourceLanguage(text, targetLang) ?: return null
+        } else {
+            sourceLang
+        }
+        if (effectiveSource == targetLang) {
+            return TranslatedCommentResult(
+                translatedText = text,
+                detectedSourceLanguage = effectiveSource,
+                isAlreadyInTargetLanguage = true
+            )
+        }
+
+        return try {
+            val chunks = splitTextIntoTranslationChunks(text, MAX_MYMEMORY_CHUNK_CHARS)
+            val builder = StringBuilder(text.length)
+            for (chunk in chunks) {
+                builder.append(chunk.leadingWhitespace)
+                if (chunk.coreText.isNotEmpty()) {
+                    val raw = transport.request(
+                        endpoint = TranslateEndpoint.MYMEMORY,
+                        sourceLang = effectiveSource,
+                        targetLang = targetLang,
+                        texts = listOf(chunk.coreText)
+                    )
+                    val parsed = parseMyMemoryPayload(raw)
+                    builder.append(parsed.translatedText)
+                }
+                builder.append(chunk.trailingWhitespace)
+            }
+            buildFinalResult(
+                originalText = text,
+                translatedText = builder.toString(),
+                rawDetectedSource = effectiveSource,
+                targetLang = targetLang
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private suspend fun executeAcrossEndpoints(
+        endpoints: List<TranslateEndpoint>,
+        sourceLang: String,
+        targetLang: String,
+        text: String,
+        parser: (String) -> ParsedTranslatePayload
+    ): ParsedTranslatePayload {
+        var lastError: Throwable? = null
+        var sawOnlyRateLimits = true
+
+        for ((index, endpoint) in endpoints.withIndex()) {
+            try {
+                val rawBody = transport.request(
+                    endpoint = endpoint,
+                    sourceLang = sourceLang,
+                    targetLang = targetLang,
+                    texts = listOf(text)
+                )
+                return parser(rawBody)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (httpError: TranslateHttpException) {
+                lastError = httpError
+                if (httpError.statusCode == 429) {
+                    if (index < endpoints.lastIndex) {
+                        delay(RATE_LIMIT_BACKOFF_MS)
+                    }
+                } else {
+                    sawOnlyRateLimits = false
+                }
+            } catch (t: Throwable) {
+                lastError = t
+                sawOnlyRateLimits = false
+            }
+        }
+
+        if (sawOnlyRateLimits) {
+            googleCooldownUntilMs = clockMs() + GOOGLE_COOLDOWN_MS
+        }
+        throw lastError ?: IllegalStateException("Translation failed")
+    }
+
+    private fun isGoogleInCooldown(): Boolean = clockMs() < googleCooldownUntilMs
+
+    private fun trivialResultOrNull(
+        text: String,
+        resolvedSource: String,
+        resolvedTarget: String
+    ): TranslatedCommentResult? {
+        if (text.isBlank()) {
+            return TranslatedCommentResult(
+                translatedText = text,
+                detectedSourceLanguage = null,
+                isAlreadyInTargetLanguage = true
+            )
+        }
+        if (resolvedSource != "auto" && resolvedSource == resolvedTarget) {
+            return TranslatedCommentResult(
+                translatedText = text,
+                detectedSourceLanguage = resolvedSource,
+                isAlreadyInTargetLanguage = true
+            )
+        }
+        return null
+    }
+
+    private fun buildFinalResult(
+        originalText: String,
+        translatedText: String,
+        rawDetectedSource: String?,
+        targetLang: String
+    ): TranslatedCommentResult {
+        val detectedSource = rawDetectedSource
+            ?.takeIf { it.isNotBlank() }
+            ?.let { CommentTranslationLanguages.normalizeLanguageCode(it).ifBlank { it } }
         val normalizedTarget = CommentTranslationLanguages.normalizeLanguageCode(targetLang)
         val alreadyTarget = (detectedSource != null && detectedSource == normalizedTarget) ||
-            translatedText.trim() == text.trim()
+            translatedText.trim() == originalText.trim()
 
         return TranslatedCommentResult(
             translatedText = translatedText,
             detectedSourceLanguage = detectedSource,
             isAlreadyInTargetLanguage = alreadyTarget
         )
-    }
-
-    private suspend fun translateChunkWithFallback(
-        chunk: String,
-        sourceLang: String,
-        targetLang: String
-    ): ParsedTranslatePayload {
-        var lastError: Throwable? = null
-        for (endpoint in TranslateEndpoint.entries) {
-            try {
-                val rawBody = transport.post(
-                    endpoint = endpoint,
-                    sourceLang = sourceLang,
-                    targetLang = targetLang,
-                    text = chunk
-                )
-                return parseGoogleTranslatePayload(rawBody)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (t: Throwable) {
-                lastError = t
-            }
-        }
-        throw lastError ?: IllegalStateException("Translation failed")
     }
 }
 
@@ -302,7 +589,38 @@ private fun findChunkBreakIndex(text: String, start: Int, hardLimit: Int): Int {
 
 private val translateJson = Json { ignoreUnknownKeys = true }
 
-internal fun parseGoogleTranslatePayload(rawJson: String): ParsedTranslatePayload {
+internal fun parseGoogleBatchPayload(
+    rawJson: String,
+    expectedCount: Int
+): List<ParsedTranslatePayload> {
+    val root = translateJson.parseToJsonElement(rawJson) as? JsonArray
+        ?: throw IllegalStateException("Expected JSON array from batch translate")
+    if (root.size != expectedCount) {
+        throw IllegalStateException("Batch size mismatch: expected $expectedCount, got ${root.size}")
+    }
+    return root.map { item ->
+        when (item) {
+            is JsonArray -> {
+                val translated = (item.getOrNull(0) as? JsonPrimitive)?.contentOrNull.orEmpty()
+                if (translated.isEmpty()) {
+                    throw IllegalStateException("Empty batch translation entry")
+                }
+                val detected = (item.getOrNull(1) as? JsonPrimitive)?.contentOrNull
+                ParsedTranslatePayload(translatedText = translated, detectedSourceLanguage = detected)
+            }
+            is JsonPrimitive -> {
+                val translated = item.contentOrNull.orEmpty()
+                if (translated.isEmpty()) {
+                    throw IllegalStateException("Empty batch translation string")
+                }
+                ParsedTranslatePayload(translatedText = translated, detectedSourceLanguage = null)
+            }
+            else -> throw IllegalStateException("Unexpected batch item type")
+        }
+    }
+}
+
+internal fun parseGoogleSinglePayload(rawJson: String): ParsedTranslatePayload {
     val element = translateJson.parseToJsonElement(rawJson)
 
     if (element is JsonArray) {
@@ -347,31 +665,101 @@ internal fun parseGoogleTranslatePayload(rawJson: String): ParsedTranslatePayloa
     throw IllegalStateException("Unexpected translation payload format")
 }
 
+internal fun parseMyMemoryPayload(rawJson: String): ParsedTranslatePayload {
+    val root = translateJson.parseToJsonElement(rawJson) as? JsonObject
+        ?: throw IllegalStateException("Unexpected MyMemory payload")
+    val quotaFinished = root["quotaFinished"]?.jsonPrimitive?.booleanOrNull == true
+    val status = root["responseStatus"]?.jsonPrimitive?.intOrNull ?: 200
+    if (quotaFinished || status != 200) {
+        throw TranslateHttpException(statusCode = if (status == 429 || quotaFinished) 429 else status, message = "MyMemory status $status")
+    }
+    val translated = root["responseData"]?.jsonObject?.get("translatedText")?.jsonPrimitive?.contentOrNull.orEmpty()
+    if (translated.isBlank()) {
+        throw IllegalStateException("Empty MyMemory translation")
+    }
+    return ParsedTranslatePayload(
+        translatedText = translated,
+        detectedSourceLanguage = null
+    )
+}
+
+internal fun inferMyMemorySourceLanguage(text: String, targetLang: String): String? {
+    var latinCount = 0
+    var cyrillicCount = 0
+    var arabicCount = 0
+    var japaneseKanaCount = 0
+    var hangulCount = 0
+    var cjkCount = 0
+    var hebrewCount = 0
+    var greekCount = 0
+
+    for (ch in text) {
+        if (!ch.isLetter()) continue
+        when (Character.UnicodeBlock.of(ch)) {
+            Character.UnicodeBlock.CYRILLIC -> cyrillicCount++
+            Character.UnicodeBlock.ARABIC -> arabicCount++
+            Character.UnicodeBlock.HIRAGANA, Character.UnicodeBlock.KATAKANA -> japaneseKanaCount++
+            Character.UnicodeBlock.HANGUL_SYLLABLES, Character.UnicodeBlock.HANGUL_JAMO -> hangulCount++
+            Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS -> cjkCount++
+            Character.UnicodeBlock.HEBREW -> hebrewCount++
+            Character.UnicodeBlock.GREEK -> greekCount++
+            Character.UnicodeBlock.BASIC_LATIN,
+            Character.UnicodeBlock.LATIN_1_SUPPLEMENT,
+            Character.UnicodeBlock.LATIN_EXTENDED_A,
+            Character.UnicodeBlock.LATIN_EXTENDED_B -> latinCount++
+        }
+    }
+
+    val inferred = when {
+        japaneseKanaCount > 0 -> "ja"
+        hangulCount > 0 -> "ko"
+        cjkCount > 0 && cjkCount >= latinCount -> "zh-CN"
+        cyrillicCount > latinCount -> "ru"
+        arabicCount > latinCount -> "ar"
+        hebrewCount > latinCount -> "he"
+        greekCount > latinCount -> "el"
+        latinCount > 0 && targetLang != "en" -> "en"
+        else -> null
+    }
+    return inferred?.takeIf { it != targetLang }
+}
+
 private class OkHttpCommentTranslateTransport(
     private val okHttpClient: OkHttpClient
 ) : CommentTranslateTransport {
-    override suspend fun post(
+    override suspend fun request(
         endpoint: TranslateEndpoint,
         sourceLang: String,
         targetLang: String,
-        text: String
+        texts: List<String>
     ): String = withContext(Dispatchers.IO) {
-        val url = endpoint.baseUrl.toHttpUrl().newBuilder()
-            .addQueryParameter("client", endpoint.clientParam)
-            .addQueryParameter("sl", sourceLang)
-            .addQueryParameter("tl", targetLang)
-            .addQueryParameter("dt", "t")
-            .build()
+        val request = if (endpoint == TranslateEndpoint.MYMEMORY) {
+            val url = endpoint.baseUrl.toHttpUrl().newBuilder()
+                .addQueryParameter("q", texts.first())
+                .addQueryParameter("langpair", "$sourceLang|$targetLang")
+                .build()
+            Request.Builder()
+                .url(url)
+                .get()
+                .header("Accept", "application/json")
+                .build()
+        } else {
+            val urlBuilder = endpoint.baseUrl.toHttpUrl().newBuilder()
+                .addQueryParameter("client", endpoint.clientParam)
+                .addQueryParameter("sl", sourceLang)
+                .addQueryParameter("tl", targetLang)
+            if (!endpoint.isBatchCapable) {
+                urlBuilder.addQueryParameter("dt", "t")
+            }
+            val formBuilder = FormBody.Builder()
+            texts.forEach { formBuilder.add("q", it) }
 
-        val formBody = FormBody.Builder()
-            .add("q", text)
-            .build()
-
-        val request = Request.Builder()
-            .url(url)
-            .post(formBody)
-            .header("Accept", "application/json")
-            .build()
+            Request.Builder()
+                .url(urlBuilder.build())
+                .post(formBuilder.build())
+                .header("Accept", "application/json")
+                .build()
+        }
 
         okHttpClient.newCall(request).awaitBody()
     }
@@ -391,12 +779,15 @@ private suspend fun Call.awaitBody(): String = suspendCancellableCoroutine { con
                 if (!res.isSuccessful) {
                     if (!continuation.isCancelled) {
                         continuation.resumeWithException(
-                            IOException("Translation request failed with HTTP ${res.code}")
+                            TranslateHttpException(
+                                statusCode = res.code,
+                                message = "Translation request failed with HTTP ${res.code}"
+                            )
                         )
                     }
                     return
                 }
-                val body = res.body?.string().orEmpty()
+                val body = res.body.string()
                 if (!continuation.isCancelled) {
                     continuation.resume(body)
                 }

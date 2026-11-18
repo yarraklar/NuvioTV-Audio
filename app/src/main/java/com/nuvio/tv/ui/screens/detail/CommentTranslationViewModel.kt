@@ -15,16 +15,14 @@ import com.nuvio.tv.domain.model.TraktCommentReview
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
-private const val BATCH_TRANSLATION_CONCURRENCY = 3
+private const val INITIAL_VISIBLE_BATCH_SIZE = 6
+private const val FOLLOWUP_BATCH_SIZE = 8
+private const val BATCH_PACING_DELAY_MS = 220L
 
 /**
  * Isolated ViewModel managing per-list and per-comment Trakt comment translation state.
@@ -93,8 +91,6 @@ class CommentTranslationViewModel @Inject constructor(
     fun translationFor(commentId: Long): TranslatedCommentResult? {
         return translations[commentId]
     }
-
-    fun currentTargetLanguage(): String = currentLanguagePair().second
 
     fun syncComments(comments: List<TraktCommentReview>, scopeKey: String) {
         val currentPair = currentLanguagePair()
@@ -227,19 +223,47 @@ class CommentTranslationViewModel @Inject constructor(
         isBatchTranslating = true
         lateinit var launchedJob: Job
         launchedJob = viewModelScope.launch {
-            val semaphore = Semaphore(BATCH_TRANSLATION_CONCURRENCY)
             try {
-                coroutineScope {
-                    targets.map { review ->
-                        async {
-                            semaphore.withPermit {
-                                if (review.id in translations || perCommentOverrides[review.id] == false) {
-                                    return@withPermit
+                val slices = buildBatchSlices(targets)
+                for ((index, slice) in slices.withIndex()) {
+                    if (index > 0) {
+                        delay(BATCH_PACING_DELAY_MS)
+                    }
+                    val activeSlice = slice.filter { review ->
+                        review.id !in translations && perCommentOverrides[review.id] != false
+                    }
+                    if (activeSlice.isEmpty()) continue
+
+                    activeSlice.forEach { review ->
+                        translatingIds[review.id] = true
+                        failedIds.remove(review.id)
+                    }
+                    try {
+                        val batchOutcomes = translationService.translateBatch(
+                            texts = activeSlice.map { it.comment },
+                            sourceLang = sourceLang,
+                            targetLang = targetLang
+                        )
+                        if (currentLanguagePair() == sourceLang to targetLang) {
+                            for (review in activeSlice) {
+                                val outcome = batchOutcomes[review.comment]
+                                val translated = outcome?.getOrNull()
+                                if (translated != null) {
+                                    translations[review.id] = translated
+                                } else {
+                                    failedIds[review.id] = true
                                 }
-                                translateIntoState(review, sourceLang, targetLang)
                             }
                         }
-                    }.awaitAll()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        if (currentLanguagePair() == sourceLang to targetLang) {
+                            activeSlice.forEach { failedIds[it.id] = true }
+                        }
+                    } finally {
+                        activeSlice.forEach { translatingIds.remove(it.id) }
+                    }
                 }
             } finally {
                 if (batchJob === launchedJob) {
@@ -248,6 +272,13 @@ class CommentTranslationViewModel @Inject constructor(
             }
         }
         batchJob = launchedJob
+    }
+
+    private fun buildBatchSlices(targets: List<TraktCommentReview>): List<List<TraktCommentReview>> {
+        if (targets.size <= INITIAL_VISIBLE_BATCH_SIZE) return listOf(targets)
+        val firstSlice = targets.take(INITIAL_VISIBLE_BATCH_SIZE)
+        val restSlices = targets.drop(INITIAL_VISIBLE_BATCH_SIZE).chunked(FOLLOWUP_BATCH_SIZE)
+        return listOf(firstSlice) + restSlices
     }
 
     private fun launchSingleTranslation(review: TraktCommentReview) {

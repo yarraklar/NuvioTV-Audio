@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -62,20 +63,36 @@ class TraktCommentTranslationServiceTest {
     }
 
     @Test
-    fun `parseGoogleTranslatePayload handles gtx array and dict-chrome-ex object formats`() {
+    fun `parseGoogleSinglePayload handles gtx array and dict-chrome-ex object formats`() {
         val gtxPayload = """
             [[["Harika bölüm! ","Great episode! ",null,null,3],["Kesinlikle değer.","Totally worth it.",null,null,3]],null,"en"]
         """.trimIndent()
-        val parsedGtx = parseGoogleTranslatePayload(gtxPayload)
+        val parsedGtx = parseGoogleSinglePayload(gtxPayload)
         assertEquals("Harika bölüm! Kesinlikle değer.", parsedGtx.translatedText)
         assertEquals("en", parsedGtx.detectedSourceLanguage)
 
         val objectPayload = """
             {"sentences":[{"trans":"Harika film!"}],"src":"en"}
         """.trimIndent()
-        val parsedObj = parseGoogleTranslatePayload(objectPayload)
+        val parsedObj = parseGoogleSinglePayload(objectPayload)
         assertEquals("Harika film!", parsedObj.translatedText)
         assertEquals("en", parsedObj.detectedSourceLanguage)
+    }
+
+    @Test
+    fun `parseGoogleBatchPayload handles auto-detect pairs and explicit plain strings`() {
+        val autoBatch = """[["Harika!","en"],["Kötü son.","es"]]"""
+        val parsedAuto = parseGoogleBatchPayload(autoBatch, expectedCount = 2)
+        assertEquals("Harika!", parsedAuto[0].translatedText)
+        assertEquals("en", parsedAuto[0].detectedSourceLanguage)
+        assertEquals("Kötü son.", parsedAuto[1].translatedText)
+        assertEquals("es", parsedAuto[1].detectedSourceLanguage)
+
+        val explicitBatch = """["Harika!","Kötü son."]"""
+        val parsedExplicit = parseGoogleBatchPayload(explicitBatch, expectedCount = 2)
+        assertEquals("Harika!", parsedExplicit[0].translatedText)
+        assertNull(parsedExplicit[0].detectedSourceLanguage)
+        assertEquals("Kötü son.", parsedExplicit[1].translatedText)
     }
 
     @Test
@@ -100,13 +117,13 @@ class TraktCommentTranslationServiceTest {
     }
 
     @Test
-    fun `service falls back to clients5 on primary error and caches result`() = runTest {
+    fun `service falls back across google endpoints and caches result`() = runTest {
         val callCount = AtomicInteger(0)
         val service = TraktCommentTranslationService(
             transport = CommentTranslateTransport { endpoint, _, _, _ ->
                 callCount.incrementAndGet()
-                if (endpoint == TranslateEndpoint.GOOGLE_GTX) {
-                    throw IOException("429 rate limited")
+                if (endpoint == TranslateEndpoint.GOOGLE_SINGLE_GTX) {
+                    throw IOException("transient error")
                 }
                 """[[["Güzel dizi.","Great show."]],null,"en"]"""
             }
@@ -124,6 +141,55 @@ class TraktCommentTranslationServiceTest {
         val second = service.translate("Great show.", sourceLang = "auto", targetLang = "tr")
         assertEquals("Güzel dizi.", second.translatedText)
         assertEquals(2, callCount.get())
+    }
+
+    @Test
+    fun `translateBatch packs multiple comments into one request and caches all`() = runTest {
+        val batchCalls = AtomicInteger(0)
+        val service = TraktCommentTranslationService(
+            transport = CommentTranslateTransport { endpoint, _, _, texts ->
+                assertEquals(TranslateEndpoint.GOOGLE_BATCH_GTX, endpoint)
+                batchCalls.incrementAndGet()
+                assertEquals(3, texts.size)
+                """[["Bir","en"],["İki","en"],["Üç","en"]]"""
+            }
+        )
+
+        val outcomes = service.translateBatch(listOf("One", "Two", "Three"), sourceLang = "auto", targetLang = "tr")
+
+        assertEquals(1, batchCalls.get())
+        assertEquals("Bir", outcomes["One"]?.getOrNull()?.translatedText)
+        assertEquals("İki", outcomes["Two"]?.getOrNull()?.translatedText)
+        assertEquals("Üç", outcomes["Three"]?.getOrNull()?.translatedText)
+        assertNotNull(service.getCached("Two", sourceLang = "auto", targetLang = "tr"))
+    }
+
+    @Test
+    fun `rate limited google falls back to MyMemory and enters cooldown`() = runTest {
+        var nowMs = 1_000L
+        val hitEndpoints = mutableListOf<TranslateEndpoint>()
+        val service = TraktCommentTranslationService(
+            transport = CommentTranslateTransport { endpoint, sourceLang, targetLang, texts ->
+                hitEndpoints += endpoint
+                if (endpoint.isGoogle) {
+                    throw TranslateHttpException(429, "Too Many Requests")
+                }
+                assertEquals("en", sourceLang)
+                assertEquals("tr", targetLang)
+                """{"responseData":{"translatedText":"Harika bölüm","match":0.9},"quotaFinished":false,"responseStatus":200}"""
+            },
+            clockMs = { nowMs }
+        )
+
+        val first = service.translate("Amazing episode", sourceLang = "auto", targetLang = "tr")
+        assertEquals("Harika bölüm", first.translatedText)
+        assertTrue(TranslateEndpoint.MYMEMORY in hitEndpoints)
+
+        // During cooldown, Google endpoints are skipped and MyMemory serves directly
+        hitEndpoints.clear()
+        val second = service.translate("Great cast", sourceLang = "auto", targetLang = "tr")
+        assertEquals("Harika bölüm", second.translatedText)
+        assertEquals(listOf(TranslateEndpoint.MYMEMORY), hitEndpoints)
     }
 
     @Test
@@ -151,5 +217,13 @@ class TraktCommentTranslationServiceTest {
         assertEquals("Harika", results[0].translatedText)
         assertEquals("Harika", results[1].translatedText)
         assertEquals(1, callCount.get())
+    }
+
+    @Test
+    fun `inferMyMemorySourceLanguage detects script safely`() {
+        assertEquals("en", inferMyMemorySourceLanguage("Great show!", targetLang = "tr"))
+        assertNull(inferMyMemorySourceLanguage("Buenos días", targetLang = "en"))
+        assertEquals("ru", inferMyMemorySourceLanguage("Отличный сериал", targetLang = "en"))
+        assertEquals("ja", inferMyMemorySourceLanguage("素晴らしいエピソード", targetLang = "tr"))
     }
 }

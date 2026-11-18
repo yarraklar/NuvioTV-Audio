@@ -4,6 +4,7 @@ import com.nuvio.tv.MainDispatcherRule
 import com.nuvio.tv.data.local.CommentTranslationPreferences
 import com.nuvio.tv.data.repository.CommentTranslateTransport
 import com.nuvio.tv.data.repository.TraktCommentTranslationService
+import com.nuvio.tv.data.repository.TranslateEndpoint
 import com.nuvio.tv.domain.model.TraktCommentReview
 import io.mockk.every
 import io.mockk.mockk
@@ -39,10 +40,19 @@ class CommentTranslationViewModelTest {
         callCounter: AtomicInteger = AtomicInteger(0)
     ): TraktCommentTranslationService {
         return TraktCommentTranslationService(
-            transport = CommentTranslateTransport { _, _, targetLang, text ->
+            transport = CommentTranslateTransport { endpoint, _, targetLang, texts ->
                 callCounter.incrementAndGet()
-                val escaped = "$targetLang:$text".replace("\"", "\\\"")
-                """[[["$escaped","$text"]],null,"en"]"""
+                if (endpoint.isBatchCapable) {
+                    val itemsJson = texts.joinToString(",") { text ->
+                        val escaped = "$targetLang:$text".replace("\"", "\\\"")
+                        """["$escaped","en"]"""
+                    }
+                    "[$itemsJson]"
+                } else {
+                    val text = texts.first()
+                    val escaped = "$targetLang:$text".replace("\"", "\\\"")
+                    """[[["$escaped","$text"]],null,"en"]"""
+                }
             }
         )
     }
@@ -59,7 +69,7 @@ class CommentTranslationViewModelTest {
     )
 
     @Test
-    fun `toggleTranslateAll translates non-spoiler comments and skips unrevealed spoilers`() = runTest {
+    fun `toggleTranslateAll packs comments into batch requests and skips unrevealed spoilers`() = runTest {
         val calls = AtomicInteger(0)
         val viewModel = CommentTranslationViewModel(createService(calls), createPreferences())
         val c1 = sampleComment(1L, "Great movie")
@@ -77,13 +87,14 @@ class CommentTranslationViewModelTest {
         assertEquals("tr:Great movie", viewModel.translationFor(1L)?.translatedText)
         assertEquals("tr:Loved the soundtrack", viewModel.translationFor(3L)?.translatedText)
         assertNull(viewModel.translationFor(2L))
-        assertEquals(2, calls.get())
+        // Both non-spoiler comments translated in a single batched HTTP request!
+        assertEquals(1, calls.get())
 
         // Opening the spoiler comment and revealing it translates it automatically when Translate All is active
         viewModel.ensureTranslatedIfNeeded(c2, spoilerRevealed = true)
         advanceUntilIdle()
         assertEquals("tr:Secret ending", viewModel.translationFor(2L)?.translatedText)
-        assertEquals(3, calls.get())
+        assertEquals(2, calls.get())
     }
 
     @Test
@@ -110,7 +121,7 @@ class CommentTranslationViewModelTest {
         // Clicking again toggles comment 1 back to cached translation with zero extra requests
         viewModel.toggleSingleComment(c1, spoilerRevealed = true)
         assertTrue(viewModel.isShowingTranslation(1L))
-        assertEquals(2, calls.get())
+        assertEquals(1, calls.get())
     }
 
     @Test
