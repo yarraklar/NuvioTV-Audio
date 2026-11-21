@@ -125,12 +125,12 @@ val usePrebuiltDoviBridge = truthy(providers.gradleProperty("usePrebuiltDoviBrid
 // Release builds get their real identity from the release tag. versionCode must grow with
 // versionName in the same order the updater compares them, otherwise Android refuses to
 // install a "newer" APK over an older one. Without a tag every APK shipped as the same
-// 1077/"1.1.0"; local/debug builds keep those values.
+// 1081/"1.1.1"; local/debug builds keep those values.
 //
 //   v1.0.0-audio.8 -> 10_000_008   (major*10M + minor*100k + patch*1k + audio)
 //   v1.1.0         -> 10_100_999   (counter 999 = no -audio suffix, ranks above its audios)
-val baseVersionCode = 1077
-val baseVersionName = "1.1.0"
+val baseVersionCode = 1081
+val baseVersionName = "1.1.1"
 val releaseTag = (env("NUVIO_RELEASE_TAG") ?: providers.gradleProperty("releaseTag").orNull)
     ?.trim()
     ?.takeIf { it.isNotBlank() }
