@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Optional release tag, for example v1.1.0-audio.1
+        description: Optional release tag, for example v1.1.1-audio.1
         required: false
         type: string
 
@@ -130,10 +130,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          official_apk="${RUNNER_TEMP}/nuvio-1.1.0-universal.apk"
+          official_apk="${RUNNER_TEMP}/nuvio-1.1.1-universal.apk"
           curl -fsSL --retry 3 --retry-delay 2 \
             -o "${official_apk}" \
-            https://github.com/NuvioMedia/NuvioTV/releases/download/1.1.0/app-full-universal-release.apk
+            https://github.com/NuvioMedia/NuvioTV/releases/download/1.1.1/app-full-universal-release.apk
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
             mkdir -p "app/src/main/jniLibs/${abi}"
             unzip -p "${official_apk}" "lib/${abi}/libdovi_bridge.so" > "app/src/main/jniLibs/${abi}/libdovi_bridge.so"
@@ -159,7 +159,7 @@ jobs:
         env:
           NUVIO_RELEASE_TAG: ${{ inputs.tag }}
           # Keep the pre-tag naming when no tag is given (push builds only verify).
-          NUVIO_APK_BASE_VERSION: ${{ inputs.tag == '' && '1.1.0' || '' }}
+          NUVIO_APK_BASE_VERSION: ${{ inputs.tag == '' && '1.1.1' || '' }}
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -205,7 +205,7 @@ jobs:
             gh release create "${{ inputs.tag }}" "${files[@]}" \
               --target "${GITHUB_SHA}" \
               --title "Nuvio Audio ${{ inputs.tag }}" \
-              --notes "Nuvio 1.1.0 base with custom features (external-audio addons, WuPlay genres/decades, release quality badge, hold-to-speed, cast filters, TMDB budget/box office, single-channel updater)."
+              --notes "Nuvio 1.1.1 base with custom features (external-audio addons, WuPlay genres/decades, release quality badge, hold-to-speed, sidebar Theme 1, Trakt comment translation, cast filters, TMDB budget/box office, single-channel updater)."
           fi
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the 1.1.0 ARM64 release keeps the official native runtime set."""
+"""Verify the 1.1.1 ARM64 release keeps the official native runtime set."""
 
 from pathlib import Path
 import sys
