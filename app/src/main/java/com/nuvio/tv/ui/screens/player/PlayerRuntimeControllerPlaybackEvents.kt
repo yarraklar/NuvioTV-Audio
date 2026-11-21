@@ -1723,6 +1723,7 @@ fun PlayerRuntimeController.onEvent(
                 // The sink reports the PCM/passthrough change itself through
                 // onAudioCapabilitiesChanged(), so no track-selection kick is needed here.
                 _exoPlayer?.let { player ->
+                    pinActiveAudioTrackForSpeedSwitch(player, event.speed)
                     player.setPlaybackSpeed(event.speed)
                 }
             }

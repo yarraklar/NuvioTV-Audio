@@ -264,7 +264,9 @@ fun PlayerScreen(
     val endHoldSpeed: () -> Unit = {
         if (heldSpeedBoost.value) {
             heldSpeedBoost.value = false
-            viewModel.onEvent(PlayerEvent.OnSetPlaybackSpeed(heldSpeedBeforeBoost.value))
+            viewModel.onEvent(
+                PlayerEvent.OnSetPlaybackSpeed(heldSpeedBeforeBoost.value, persist = false)
+            )
         }
     }
     var restoreStreamInfoFocus by remember { mutableStateOf(false) }

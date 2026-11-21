@@ -1,6 +1,15 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.view.KeyEvent
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 
 internal const val HOLD_SPEED_DEFAULT = 2f
 
@@ -94,3 +103,56 @@ internal fun isHoldSpeedEligible(
     !isLive &&
     !hasError &&
     !playbackEnded
+
+/**
+ * Pins the currently playing audio track before leaving 1x so Media3's passthrough -> PCM
+ * track reselection keeps the same track (via FFmpeg/MediaCodec PCM) instead of switching to
+ * a hardware-decoded 2ch commentary track. Skips pinning if no PCM decoder can handle the
+ * track, avoiding silence when FFmpeg is disabled.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun PlayerRuntimeController.pinActiveAudioTrackForSpeedSwitch(
+    player: ExoPlayer,
+    targetSpeed: Float
+) {
+    if (targetSpeed == 1f) return
+    val params = player.trackSelectionParameters
+    if (params.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }) return
+
+    for (group in player.currentTracks.groups) {
+        if (group.type != C.TRACK_TYPE_AUDIO || !group.isSelected) continue
+        val selectedIndices = (0 until group.length).filter { group.isTrackSelected(it) }
+        if (selectedIndices.isEmpty()) continue
+        val format = group.getTrackFormat(selectedIndices.first())
+        if (!canDecodeAudioToPcm(format)) return
+        player.trackSelectionParameters = params
+            .buildUpon()
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, selectedIndices))
+            .build()
+        return
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun PlayerRuntimeController.canDecodeAudioToPcm(format: Format): Boolean {
+    val mimeType = format.sampleMimeType ?: return false
+    if (mimeType == MimeTypes.AUDIO_RAW) return false
+    val settings = currentPlayerSettingsForReport
+    val forceOptical = settings.forceOpticalPassthrough &&
+        settings.decoderPriority != 0 &&
+        playbackSpeedAwareAudioSink?.isBluetoothForcePcm() != true
+    val ffmpegCanDecode = ffmpegAudioRenderer != null &&
+        format.cryptoType == C.CRYPTO_TYPE_NONE &&
+        !(forceOptical && mimeType == MimeTypes.AUDIO_AC3) &&
+        runCatching { FfmpegLibrary.supportsFormat(mimeType) }.getOrDefault(false)
+    if (ffmpegCanDecode) return true
+
+    return runCatching {
+        MediaCodecUtil.getDecoderInfosSoftMatch(
+            MediaCodecSelector.DEFAULT,
+            format,
+            /* requiresSecureDecoder = */ false,
+            /* requiresTunnelingDecoder = */ false
+        ).any { it.isFormatSupported(format) }
+    }.getOrDefault(false)
+}
